@@ -16,11 +16,12 @@
         .user-welcome { font-size: 14px; color: #1a73e8; font-weight: bold; padding-bottom: 15px; border-bottom: 1px solid #dadce0; }
 
         .new-chat-btn { margin: 8px 0; padding: 10px; background-color: #1a73e8; color: #ffffff; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: background-color 0.2s, transform 0.1s; width: 100%; text-align: center; box-sizing: border-box; }
-        .new-chat-btn:hover { background-color: #1557b0; }
-        .new-chat-btn:active { transform: scale(0.98); }
+        .new-chat-btn:hover:not(:disabled) { background-color: #1557b0; }
+        .new-chat-btn:active:not(:disabled) { transform: scale(0.98); }
+        .new-chat-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
         .stop-btn { background-color: #d93025 !important; color: #ffffff !important; }
-        .stop-btn:hover { background-color: #b31412 !important; }
+        .stop-btn:hover:not(:disabled) { background-color: #b31412 !important; }
 
         .mobile-menu-btn { display: none; position: fixed; top: 12px; left: 12px; z-index: 101; background: #f1f3f4; border: 1px solid #dadce0; color: #202124; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 16px; align-items: center; justify-content: center; }
 
@@ -156,11 +157,11 @@
                 新しい検索・分析
             </button>
 
-            <button class="new-chat-btn" onclick="triggerXCollection()">Xから最新データを収集</button>
-            <button class="new-chat-btn stop-btn" onclick="stopXCollection()">🛑 X収集を停止</button>
+            <button id="collectBtn" class="new-chat-btn" onclick="triggerXCollection()">Xから最新データを収集</button>
+            <button id="stopXBtn" class="new-chat-btn stop-btn" onclick="stopXCollection()">🛑 X収集を停止</button>
 
-            <button class="new-chat-btn" onclick="triggerAiAnalysis()" style="margin-top: 12px;">AI一括解析を実行</button>
-            <button class="new-chat-btn stop-btn" onclick="stopAiAnalysis()">🛑 AI解析を停止</button>
+            <button id="aiRunBtn" class="new-chat-btn" onclick="triggerAiAnalysis()" style="margin-top: 12px;">AI一括解析を実行</button>
+            <button id="stopAiBtn" class="new-chat-btn stop-btn" onclick="stopAiAnalysis()">🛑 AI解析を停止</button>
             <button id="logout-btn" onclick="handleLogout()" class="new-chat-btn" style="background-color: #5f6368; margin-top: 12px;">ログアウト</button>
         </aside>
 
@@ -193,6 +194,26 @@ let currentPosts = [];
 let currentQueryTitle = "";
 let customTags = ['神戸市', '三宮', '不満', '道路'];
 let currentHistoryId = null;
+let isSearching = false;
+let isCollecting = false;
+let isRunningAi = false;
+
+function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function escapeJsSingleQuote(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'");
+}
 
 window.onload = async function() {
     const name = localStorage.getItem("userName");
@@ -229,8 +250,6 @@ function handleSearchKeyDown(event) {
     }
 }
 
-let isSearching = false;
-
 async function executeSearch() {
     if (isSearching) return;
 
@@ -244,6 +263,9 @@ async function executeSearch() {
 
     try {
         const response = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(query)}`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
         const data = await response.json();
 
         currentQueryTitle = data.query || query;
@@ -276,9 +298,11 @@ function renderTags() {
     let html = '';
 
     customTags.forEach((tag, index) => {
+        const safeTagText = escapeHtml(tag);
+        const safeTagJs = escapeJsSingleQuote(tag);
         html += `
             <span class="tag">
-                <span onclick="addTagToSearch('${tag}')">${tag}</span>
+                <span onclick="addTagToSearch('${safeTagJs}')">${safeTagText}</span>
                 <button class="tag-delete" onclick="event.stopPropagation(); removeTag(${index})" title="削除">×</button>
             </span>
         `;
@@ -293,9 +317,11 @@ function showAddTagInput() {
     if (!container) return;
     let html = '';
     customTags.forEach((tag, index) => {
+        const safeTagText = escapeHtml(tag);
+        const safeTagJs = escapeJsSingleQuote(tag);
         html += `
             <span class="tag">
-                <span onclick="addTagToSearch('${tag}')">${tag}</span>
+                <span onclick="addTagToSearch('${safeTagJs}')">${safeTagText}</span>
                 <button class="tag-delete" onclick="event.stopPropagation(); removeTag(${index})" title="削除">×</button>
             </span>
         `;
@@ -315,7 +341,7 @@ function showAddTagInput() {
 function confirmAddTag() {
     const input = document.getElementById('newTagInput');
     if (!input) return;
-    let val = input.value.trim();
+    const val = input.value.trim();
     if (!val) {
         renderTags();
         return;
@@ -348,11 +374,17 @@ function renderHashtags(text) {
     if (!matches || matches.length === 0) return '';
 
     return '<div class="post-tags" style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px;">' +
-        matches.map(tag => `<span onclick="event.stopPropagation(); addTagToSearch('${tag}')" style="background: rgba(26,115,232,0.1); color: #1a73e8; padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid rgba(26,115,232,0.2);">${tag}</span>`).join('') +
+        matches.map(tag => {
+            const safeText = escapeHtml(tag);
+            const safeJs = escapeJsSingleQuote(tag);
+            return `<span onclick="event.stopPropagation(); addTagToSearch('${safeJs}')" style="background: rgba(26,115,232,0.1); color: #1a73e8; padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid rgba(26,115,232,0.2);">${safeText}</span>`;
+        }).join('') +
         '</div>';
 }
 
 async function triggerXCollection() {
+    if (isCollecting) return;
+
     const tagsToSend = customTags && customTags.length > 0
         ? customTags
         : ['神戸市', '三宮', '不満', '道路'];
@@ -360,6 +392,17 @@ async function triggerXCollection() {
     const tagsDisplayStr = tagsToSend.join(', ');
     if (!confirm(`以下の指定タグでXデータ収集とAI解析を開始しますか？\n\n📌 指定タグ: [ ${tagsDisplayStr} ]`)) {
         return;
+    }
+
+    const collectBtn = document.getElementById('collectBtn');
+    const stopXBtn = document.getElementById('stopXBtn');
+    isCollecting = true;
+    if (collectBtn) {
+        collectBtn.disabled = true;
+        collectBtn.textContent = 'Xデータ収集中...';
+    }
+    if (stopXBtn) {
+        stopXBtn.disabled = false;
     }
 
     const payload = {
@@ -381,22 +424,44 @@ async function triggerXCollection() {
     } catch (error) {
         console.error("収集エラー:", error);
         alert("データの収集開始に失敗しました。");
+    } finally {
+        isCollecting = false;
+        if (collectBtn) {
+            collectBtn.disabled = false;
+            collectBtn.textContent = 'Xから最新データを収集';
+        }
     }
 }
 
 async function stopXCollection() {
+    const stopXBtn = document.getElementById('stopXBtn');
     try {
+        if (stopXBtn) stopXBtn.disabled = true;
         const response = await fetch(`${API_BASE_URL}/api/stop-x`, { method: 'POST' });
         const data = await response.json();
         alert(data.message || "X収集の停止リクエストを送信しました。");
     } catch (error) {
         console.error("X停止エラー:", error);
         alert("X収集の停止に失敗しました。");
+    } finally {
+        if (stopXBtn) stopXBtn.disabled = false;
     }
 }
 
 async function triggerAiAnalysis() {
-    if (!confirm("データベース内の全投稿に対してAI解析を再実行しますか？")) return;
+    if (isRunningAi) return;
+    if (!confirm("データベース内の未分析投稿に対してAI解析を実行しますか？")) return;
+
+    const aiRunBtn = document.getElementById('aiRunBtn');
+    const stopAiBtn = document.getElementById('stopAiBtn');
+    isRunningAi = true;
+    if (aiRunBtn) {
+        aiRunBtn.disabled = true;
+        aiRunBtn.textContent = 'AI解析を起動中...';
+    }
+    if (stopAiBtn) {
+        stopAiBtn.disabled = false;
+    }
 
     try {
         const response = await fetch(`${API_BASE_URL}/api/run-ai-analysis`, { method: 'POST' });
@@ -406,17 +471,27 @@ async function triggerAiAnalysis() {
     } catch (error) {
         console.error("AI解析エラー:", error);
         alert("AI解析の起動に失敗しました。");
+    } finally {
+        isRunningAi = false;
+        if (aiRunBtn) {
+            aiRunBtn.disabled = false;
+            aiRunBtn.textContent = 'AI一括解析を実行';
+        }
     }
 }
 
 async function stopAiAnalysis() {
+    const stopAiBtn = document.getElementById('stopAiBtn');
     try {
+        if (stopAiBtn) stopAiBtn.disabled = true;
         const response = await fetch(`${API_BASE_URL}/api/stop-ai`, { method: 'POST' });
         const data = await response.json();
         alert(data.message || "AI解析の停止リクエストを送信しました。");
     } catch (error) {
         console.error("AI停止エラー:", error);
         alert("AI解析の停止に失敗しました。");
+    } finally {
+        if (stopAiBtn) stopAiBtn.disabled = false;
     }
 }
 
@@ -446,7 +521,7 @@ async function switchSentimentTab(sentimentType) {
         return;
     }
     try {
-        const response = await fetch(`${API_BASE_URL}/api/history/${currentHistoryId}?sentiment=${sentimentType}`);
+        const response = await fetch(`${API_BASE_URL}/api/history/${encodeURIComponent(currentHistoryId)}?sentiment=${encodeURIComponent(sentimentType)}`);
         if (!response.ok) throw new Error("データの取得に失敗しました");
 
         const data = await response.json();
@@ -465,44 +540,51 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
     displayArea.style.justifyContent = 'flex-start';
 
     let postsHtml = '';
-    if (posts.length === 0) {
+    if (!posts || posts.length === 0) {
         postsHtml = `<p style="color:#666; font-size:13px; padding: 10px 0;">該当する投稿データが見つかりませんでした。</p>`;
     } else {
         posts.forEach((post) => {
-            const summaryText = post.summary || "要約なし";
-            const originalText = post.post_text || post.title || summaryText;
-            const tagsHtml = renderHashtags(originalText);
+            const summaryText = escapeHtml(post.summary || "要約なし");
+            const rawOriginalText = post.post_text || post.title || (post.summary || "要約なし");
+            const originalText = escapeHtml(rawOriginalText);
+            const tagsHtml = renderHashtags(rawOriginalText);
+            const safePostId = escapeJsSingleQuote(post.id ?? '');
+            const likesNum = Number(post.likes) || 0;
 
             let dateStr = '';
             if (post.collected_at) {
                 const dateObj = new Date(post.collected_at);
-                dateStr = `<span class="date-badge"> 🕒 ${dateObj.toLocaleString()}</span>`;
+                if (!Number.isNaN(dateObj.getTime())) {
+                    dateStr = `<span class="date-badge"> 🕒 ${escapeHtml(dateObj.toLocaleString())}</span>`;
+                }
             }
 
             let sentimentBadge = '';
             if (post.sentiment_score !== undefined && post.sentiment_score !== null) {
                 const sScore = parseFloat(post.sentiment_score);
-                let sColor = '#1a73e8';
-                let sText = '中立';
+                if (!Number.isNaN(sScore)) {
+                    let sColor = '#1a73e8';
+                    let sText = '中立';
 
-                if (sScore > 0) {
-                    sColor = '#137333';
-                    sText = `ポジティブ (${sScore.toFixed(2)})`;
-                } else if (sScore < 0) {
-                    sColor = '#c5221f';
-                    sText = `ネガティブ (${sScore.toFixed(2)})`;
+                    if (sScore > 0) {
+                        sColor = '#137333';
+                        sText = `ポジティブ (${sScore.toFixed(2)})`;
+                    } else if (sScore < 0) {
+                        sColor = '#c5221f';
+                        sText = `ネガティブ (${sScore.toFixed(2)})`;
+                    }
+                    sentimentBadge = `<span style="background: rgba(0,0,0,0.05); color: ${sColor}; border: 1px solid ${sColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${escapeHtml(sText)}</span>`;
                 }
-                sentimentBadge = `<span style="background: rgba(0,0,0,0.05); color: ${sColor}; border: 1px solid ${sColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${sText}</span>`;
             }
 
             postsHtml += `
                 <div class="post-item">
-                    <div class="post-header" onclick="toggleLogicTree(this, '${post.id}')">
+                    <div class="post-header" onclick="toggleLogicTree(this, '${safePostId}')">
                         <div class="post-summary"> ${summaryText}</div>
                         <div class="post-original">${originalText}</div>
                         ${tagsHtml}
                         <div class="post-footer">
-                            <span class="like-badge">❤ ${post.likes || 0} いいね</span>
+                            <span class="like-badge">❤ ${likesNum} いいね</span>
                             ${sentimentBadge}
                             ${dateStr}
                         </div>
@@ -545,16 +627,16 @@ async function renderSimpleTree(container, postId) {
     }
 
     let html = `<div style="font-size: 13px; color: #202124; padding: 4px;">`;
-    html += `<div style="font-weight: bold; color: #1a73e8; margin-bottom: 8px;">📁 ${rawData.name}</div>`;
+    html += `<div style="font-weight: bold; color: #1a73e8; margin-bottom: 8px;">📁 ${escapeHtml(rawData.name)}</div>`;
 
     if (rawData.children && rawData.children.length > 0) {
         html += `<ul style="margin: 0; padding-left: 20px; list-style-type: disc; display: flex; flex-direction: column; gap: 4px;">`;
         rawData.children.forEach(child => {
-            html += `<li style="color: #3c4043;">${child.name}`;
+            html += `<li style="color: #3c4043;">${escapeHtml(child.name)}`;
             if (child.children && child.children.length > 0) {
                 html += `<ul style="margin: 4px 0 0 0; padding-left: 20px; list-style-type: circle;">`;
                 child.children.forEach(grandChild => {
-                    html += `<li style="color: #5f6368; font-size: 12px;">${grandChild.name}</li>`;
+                    html += `<li style="color: #5f6368; font-size: 12px;">${escapeHtml(grandChild.name)}</li>`;
                 });
                 html += `</ul>`;
             }

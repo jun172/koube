@@ -1,32 +1,29 @@
 import os
 from pathlib import Path
 import traceback
+import uuid
 import resend
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Query
+import uvicorn
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from supabase import Client
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, Response, RedirectResponse
-from datetime import datetime, timezone
-import uuid
-import uvicorn
-
-# 自作モジュール
-from ai import *
-from database import *
-from x import *
-
+from fastapi.responses import FileResponse
+from typing import List, Optional, Dict, Any
+from ai import IntegratedAnalysisEngine
+from database import get_supabase_client, get_supabase_admin_client
+from x import KobeMultiCSVAnalyzer
 from stop_flag import request_stop_ai, request_stop_x
 
 app = FastAPI(
     title="Unmute City Backend",
     description="SNSから市民の不満や課題を収集・AI分析し、ロジックツリーを生成するAPI",
     version="1.0.0",
-    docs_url=None,      # /docs を無効化
-    redoc_url=None,     # /redoc を無効化
-    openapi_url=None    # /openapi.json を無効化
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # CORS設定
@@ -37,10 +34,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 # 各種クライアントの初期化
 supabase: Client = get_supabase_client()
 x_client = KobeMultiCSVAnalyzer()
-RESEND_FROM = os.environ.get("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+RESEND_FROM = os.environ.get(
+    "RESEND_FROM_EMAIL",
+    "神戸市SNS分析ダッシュボード <info@kobe-city.bid>",
+)
+
 
 class IssueCatalogCreate(BaseModel):
     history_id: Optional[str] = None
@@ -50,37 +52,37 @@ class IssueCatalogCreate(BaseModel):
     ai_summary: str
     total_priority_score: int
 
+
 class UserSchema(BaseModel):
     name: str
     email: str
     password: str
+
 
 class SignupSchema(BaseModel):
     name: str
     email: str
     password: str
 
+
 class PostCreate(BaseModel):
     post_text: str
     platform: str = "WebDashboard"
 
+
 class PasswordResetSchema(BaseModel):
-    email: str
     new_password: str
+    access_token: Optional[str] = None
+
 
 class PasswordResetRequestSchema(BaseModel):
     email: str
 
-class TagFetchRequest(BaseModel):
-    tag: str
-    max_results: int = 10
 
 class CollectionRequest(BaseModel):
     tags: List[str] = []
     mode: str = "or"  # "or" または "and"
 
-class AgentRequest(BaseModel):
-    query: str
 
 # --- 静的ファイル・フロントエンド配信設定 ---
 BASE_DIR = Path(__file__).resolve().parent
@@ -88,15 +90,18 @@ STATIC_DIR = BASE_DIR / "static"
 os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+
 def serve_static_html(filename: str):
     file_path = STATIC_DIR / filename
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"{filename} not found in static folder.")
     return FileResponse(str(file_path))
 
+
 @app.get("/", include_in_schema=False)
 def serve_root():
     return serve_static_html("login.html")
+
 
 # --- 認証系 API ---
 @app.post("/api/signup")
@@ -105,12 +110,19 @@ def signup(user: SignupSchema):
         response = supabase.auth.sign_up({
             "email": user.email,
             "password": user.password,
-            "options": {"data": {"full_name": user.name}}
+            "options": {"data": {"full_name": user.name}},
         })
         return {"message": "登録成功", "data": response}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+@app.get("/api/auth-config")
+def get_auth_config():
+    return {
+        "supabase_url": os.environ.get("SUPABASE_URL", ""),
+        "supabase_anon_key": os.environ.get("SUPABASE_KEY", ""),
+    }
+    
 @app.post("/api/login")
 def login(user: UserSchema):
     try:
@@ -123,43 +135,43 @@ def login(user: UserSchema):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-RESEND_FROM = "神戸市SNS分析ダッシュボード <info@kobe-city.bid>"
+@app.post("/api/logout")
+def logout():
+    return {"message": "ログアウトしました"}
+
+
 @app.put("/api/users/password-reset")
-def reset_password(data: PasswordResetSchema):
+def reset_password(
+    data: PasswordResetSchema,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    リカバリーリンク等から取得した Supabase access_token（Bearer ヘッダーまたは body）を検証し、
+    認証された本人のパスワードのみを更新する。
+    """
+    token = data.access_token
+    if not token and authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="パスワード再設定には認証トークン（access_token）が必要です。",
+        )
+
     try:
+        user_res = supabase.auth.get_user(token)
+        authed_user = getattr(user_res, "user", None)
+        user_id = getattr(authed_user, "id", None)
+        if not user_id:
+            raise HTTPException(status_code=401, detail="無効または期限切れの認証トークンです。")
+
         admin_supabase = get_supabase_admin_client()
-        users_response = admin_supabase.auth.admin.list_users()
-
-        if isinstance(users_response, list):
-            users_list = users_response
-        elif hasattr(users_response, "users"):
-            users_list = users_response.users  # type: ignore
-        elif isinstance(users_response, dict):
-            users_list = users_response.get("users", [])
-        else:
-            users_list = []
-
-        target_user = None
-        for u in users_list:
-            u_email = getattr(u, "email", None) or (u.get("email") if isinstance(u, dict) else None)
-            if u_email == data.email:
-                target_user = u
-                break
-
-        if not target_user:
-            raise HTTPException(status_code=404, detail="該当するユーザがいません")
-
-        raw_user_id = getattr(target_user, "id", None) or (
-            target_user.get("id") if isinstance(target_user, dict) else None
-        )
-        if not raw_user_id:
-            raise HTTPException(status_code=400, detail="ユーザーIDを取得できませんでした")
-
         response = admin_supabase.auth.admin.update_user_by_id(
-            str(raw_user_id),
-            {"password": data.new_password}
+            str(user_id),
+            {"password": data.new_password},
         )
-        return {"message": "パスワードが正常に上書きされました", "data": response}
+        return {"message": "パスワードが正常に更新されました", "data": response}
     except HTTPException:
         raise
     except Exception as e:
@@ -170,11 +182,7 @@ def reset_password(data: PasswordResetSchema):
 def forgot_password(data: PasswordResetRequestSchema):
     try:
         resend.api_key = os.environ.get("RESEND_API_KEY", "")
-
-        # 管理者権限を持つクライアントを取得する
         admin_supabase = get_supabase_admin_client()
-
-        # 管理者用クライアントでユーザー一覧を取得
         users_response = admin_supabase.auth.admin.list_users()
 
         users_list = []
@@ -192,13 +200,11 @@ def forgot_password(data: PasswordResetRequestSchema):
                 target_user = u
                 break
 
-        # 該当ユーザーが存在しない場合は、セキュリティのためエラーを出さずにダミー応答を返す
         if not target_user:
             return {"message": "パスワード再設定メールを送信しました"}
 
         reset_link = "https://koube-production.up.railway.app/reset2.html"
 
-        # --- RESEND_FROM（info@kobe-city.bid）を使用してメール送信 ---
         params = {
             "from": RESEND_FROM,
             "to": [data.email],
@@ -214,23 +220,26 @@ def forgot_password(data: PasswordResetRequestSchema):
                         </a>
                     </p>
                 </div>
-            """
+            """,
         }
         email_response = resend.Emails.send(params)  # type: ignore
         return {"message": "パスワード再設定メールを送信しました", "resend_data": email_response}
 
-    except HTTPException as he:
-        raise he
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Password reset error: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
 
+
 # 1. SNSデータ収集 & AI解析トリガーAPI (バックグラウンド実行)
 @app.post("/api/collect")
-async def trigger_collection(req: Optional[CollectionRequest] = None, background_tasks: BackgroundTasks = BackgroundTasks()):
+async def trigger_collection(
+    req: Optional[CollectionRequest] = None,
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+):
     """
-    フロントエンドから渡されたタグ（AND/OR条件）を使い、
-    x.py を通じてXデータ収集パイプラインをバックグラウンドで起動する
+    Xデータ収集の完了後、続けてAI分析（IntegratedAnalysisEngine）を自動実行する。
     """
     tags = req.tags if req and req.tags else ["神戸", "三宮", "道路", "不満"]
     mode = req.mode if req and req.mode else "or"
@@ -238,19 +247,24 @@ async def trigger_collection(req: Optional[CollectionRequest] = None, background
     def run_pipeline():
         print(f"=== 【x.py 連携】タグ収集開始 (モード: {mode.upper()}, タグ: {tags}) ===")
         try:
-            if hasattr(x_client, "run_scan_with_tags"):
-                x_client.run_scan_with_tags(tags=tags, mode=mode)
-            else:
-                print("⚠️ x_client に run_scan_with_tags メソッドが見つかりません。")
+            x_client.run_scan_with_tags(tags=tags, mode=mode)
         except Exception as e:
             print(f"💥 X収集パイプライン実行エラー: {e}")
 
+        print("=== 【ai.py 連携】収集完了後のAI分析を自動開始 ===")
+        try:
+            ai_engine = IntegratedAnalysisEngine()
+            ai_engine.analyze_and_classify_posts(limit=50)
+        except Exception as e:
+            print(f"💥 AI分析パイプライン実行エラー: {e}")
+
     background_tasks.add_task(run_pipeline)
     return {
-        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集を開始しました。",
+        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集とAI分析を開始しました。",
         "tags": tags,
-        "mode": mode
+        "mode": mode,
     }
+
 
 # 2. 課題・ロジックツリーカタログ取得API
 @app.get("/api/issues")
@@ -265,6 +279,7 @@ def get_issues(history_id: Optional[str] = Query(None)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 # 3. 感情分析・優先度スコア結果取得API
 @app.get("/api/analysis/{post_id}")
 def get_analysis_result(post_id: int):
@@ -278,14 +293,21 @@ def get_analysis_result(post_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 # 4. 履歴一覧取得API
 @app.get("/api/histories")
 def get_chat_histories():
     try:
-        response = supabase.table("chat_histories").select("id, query, created_at").order("created_at", desc=True).execute()
+        response = (
+            supabase.table("chat_histories")
+            .select("id, query, created_at")
+            .order("created_at", desc=True)
+            .execute()
+        )
         return response.data
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 # 5. 履歴削除API
 @app.delete("/api/history/{history_id}")
@@ -296,55 +318,74 @@ def delete_chat_history(history_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# 例: 不満・課題（complaint）に絞ったAI分析結果を取得するAPI
+
+# 不満・課題（complaint）に絞ったAI分析結果を取得するAPI
 @app.get("/api/ai-analyses/complaints")
 def get_complaint_analyses():
     try:
-        response = supabase.table("ai_analysis_results").select(
-            "id, is_valid_issue, post_type, sentiment_score, priority_score, analyzed_at, sns_posts(id, platform, post_text, likes_count, collected_at)"
-        ).eq("post_type", "complaint").order("priority_score", desc=True).execute()
-
+        response = (
+            supabase.table("ai_analysis_results")
+            .select(
+                "id, is_valid_issue, post_type, sentiment_score, priority_score, analyzed_at, "
+                "sns_posts(id, platform, post_text, likes_count, collected_at)"
+            )
+            .eq("post_type", "complaint")
+            .order("priority_score", desc=True)
+            .execute()
+        )
         return {"complaints": response.data}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 # 6. AI分析結果の一覧と紐づくSNS投稿・地域分類を取得するAPI（Web表示用）
 @app.get("/api/ai-analyses")
 def get_ai_analyses_with_posts():
     try:
-        response = supabase.table("ai_analysis_results").select(
-            "id, is_valid_issue, sentiment_score, priority_score, analyzed_at, sns_posts(id, platform, post_text, likes_count, collected_at)"
-        ).order("analyzed_at", desc=True).execute()
-
+        response = (
+            supabase.table("ai_analysis_results")
+            .select(
+                "id, is_valid_issue, sentiment_score, priority_score, analyzed_at, "
+                "sns_posts(id, platform, post_text, likes_count, collected_at)"
+            )
+            .order("analyzed_at", desc=True)
+            .execute()
+        )
         return {"analyses": response.data}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# --- 個別HTMLファイル配信設定 ---
 
+# --- 個別HTMLファイル配信設定 ---
 @app.get("/login.html", include_in_schema=False)
 def serve_login():
     return serve_static_html("login.html")
+
 
 @app.get("/reset.html", include_in_schema=False)
 def serve_reset():
     return serve_static_html("reset.html")
 
+
 @app.get("/main.html", include_in_schema=False)
 def serve_main_html():
     return serve_static_html("main.html")
+
 
 @app.get("/app", include_in_schema=False)
 def serve_app_dashboard():
     return serve_static_html("main.html")
 
+
 @app.get("/app/{history_id}", include_in_schema=False)
 def serve_app_history_dashboard(history_id: str):
     return serve_static_html("main.html")
 
+
 @app.get("/reset2.html", include_in_schema=False)
 def serve_reset2():
     return serve_static_html("reset2.html")
+
 
 # --- キーワード検索 & Web表示用API ---
 @app.get("/api/search")
@@ -376,13 +417,13 @@ def search_issues(q: str = Query(..., description="検索キーワード")):
                 seen_texts.add(text)
 
                 likes_val = item.get("likes_count")
-                likes_int = int(likes_val) if isinstance(likes_val, (int, float, str)) else 0
+                likes_int = int(float(likes_val)) if isinstance(likes_val, (int, float, str)) and str(likes_val).strip() else 0
 
                 sentiment_val = item.get("sentiment_score")
-                sentiment_float = float(sentiment_val) if isinstance(sentiment_val, (int, float, str)) else 0.0
+                sentiment_float = float(sentiment_val) if isinstance(sentiment_val, (int, float, str)) and str(sentiment_val).strip() else 0.0
 
                 priority_val = item.get("total_priority_score")
-                priority_int = int(priority_val) if isinstance(priority_val, (int, float, str)) else 0
+                priority_int = int(float(priority_val)) if isinstance(priority_val, (int, float, str)) and str(priority_val).strip() else 0
 
                 summary_val = item.get("ai_summary")
                 summary_str = str(summary_val).strip() if summary_val else "（要約なし）"
@@ -423,17 +464,70 @@ def search_issues(q: str = Query(..., description="検索キーワード")):
         print("========================================")
         raise HTTPException(status_code=500, detail=str(e))
 
+
+@app.get("/api/tree/post/{post_id}")
+def get_post_tree(post_id: str):
+    try:
+        analysis_dict: Optional[Dict[str, Any]] = None
+        if post_id.isdigit():
+            res = (
+                supabase.table("ai_analysis_results")
+                .select("*")
+                .eq("sns_post_id", int(post_id))
+                .limit(1)
+                .execute()
+            )
+            if res.data and isinstance(res.data, list) and isinstance(res.data[0], dict):
+                analysis_dict = res.data[0]
+
+        catalog_dict: Optional[Dict[str, Any]] = None
+        if post_id.isdigit():
+            cat_res = (
+                supabase.table("issue_catalog")
+                .select("*")
+                .eq("id", int(post_id))
+                .limit(1)
+                .execute()
+            )
+            if cat_res.data and isinstance(cat_res.data, list) and isinstance(cat_res.data[0], dict):
+                catalog_dict = cat_res.data[0]
+
+        if not analysis_dict and not catalog_dict:
+            return {"name": "データなし", "children": []}
+
+        main_cat = (catalog_dict or {}).get("main_category") or "分類なし"
+        sub_cat = (catalog_dict or {}).get("sub_category") or (
+            f"感情スコア: {analysis_dict.get('sentiment_score')}" if analysis_dict else "詳細なし"
+        )
+        detail_cat = (catalog_dict or {}).get("detail_category") or (
+            f"優先度: {analysis_dict.get('priority_score')}" if analysis_dict else ""
+        )
+
+        sub_node: Dict[str, Any] = {"name": str(sub_cat)}
+        if detail_cat:
+            sub_node["children"] = [{"name": str(detail_cat)}]
+
+        children: List[Dict[str, Any]] = [sub_node]
+
+        return {
+            "name": str(main_cat),
+            "children": children,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    
 @app.post("/api/posts")
 def create_post(post: PostCreate):
     try:
         response = supabase.table("sns_posts").insert({
             "platform": post.platform,
             "post_text": post.post_text,
-            "original_post_id": f"web_{uuid.uuid4()}"
+            "original_post_id": f"web_{uuid.uuid4()}",
         }).execute()
         return {"message": "投稿が保存されました", "data": response.data}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/posts")
 def get_posts():
@@ -444,7 +538,6 @@ def get_posts():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# main.py の既存のエンドポイントはそのまま利用可能
 @app.post("/api/run-ai-analysis")
 def run_ai_analysis_for_all_posts(background_tasks: BackgroundTasks):
     def task():
@@ -482,40 +575,44 @@ def get_history_detail(history_id: str, sentiment: str = "all"):
         return {
             "query": history_data.get("query", ""),
             "results": {"posts": filtered_posts},
-            "summary": history_data.get("summary")
+            "summary": history_data.get("summary"),
         }
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.post("/api/stop-x")
 def stop_x_collection():
     request_stop_x()
     return {"message": "Xデータ収集の中断リクエストを送信しました。"}
+
 
 @app.post("/api/stop-ai")
 def stop_ai_analysis():
     request_stop_ai()
     return {"message": "AI一括解析の中断リクエストを送信しました。"}
 
+
 @app.get("/api/keywords")
 def get_keywords():
     try:
         kobe_keywords = [
             "神戸", "神戸市", "東灘区", "灘区", "中央区", "兵庫区", "長田区",
-            "須磨区", "垂水区", "北区", "西区", "三宮", "三ノ宮", "元町", "新長田"
+            "須磨区", "垂水区", "北区", "西区", "三宮", "三ノ宮", "元町", "新長田",
         ]
         complaint_keywords = [
             "不満", "改善", "要望", "問題", "危険", "道路", "インフラ",
-            "渋滞", "混雑", "バス", "電車", "公園", "ゴミ", "子育て", "行政"
+            "渋滞", "混雑", "バス", "電車", "公園", "ゴミ", "子育て", "行政",
         ]
         return {
             "kobe_keywords": kobe_keywords,
-            "complaint_keywords": complaint_keywords
+            "complaint_keywords": complaint_keywords,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))

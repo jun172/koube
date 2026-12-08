@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="/static/imag.png" type="image/png">
     <title>新しいパスワードの設定</title>
     <style>
@@ -36,7 +37,8 @@
             width: 100%; background-color: #8ab4f8; color: #131314; padding: 12px;
             border: none; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer;
         }
-        .btn-primary:hover { background-color: #aecbfa; }
+        .btn-primary:hover:not(:disabled) { background-color: #aecbfa; }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
         .footer-text { text-align: center; font-size: 13px; color: #aaa; margin-top: 24px; }
         .footer-text a { color: #8ab4f8; text-decoration: none; }
         #error-message { color: #f28b82; font-size: 14px; margin-bottom: 16px; display: none; }
@@ -46,16 +48,16 @@
 <body>
     <div class="card">
         <h2>新しいパスワードの設定</h2>
-        <p class="subtitle">新しいパスワードを入力してください</p>
+        <p class="subtitle">新しいパスワードを入力してください（6文字以上）</p>
 
         <div id="error-message"></div>
 
         <form id="reset-form" onsubmit="handlePasswordReset(event)">
             <div class="form-group">
                 <label>新しいパスワード</label>
-                <input type="password" id="newPassword" placeholder="••••••" required>
+                <input type="password" id="newPassword" placeholder="••••••" minlength="6" required>
             </div>
-            <button type="submit" class="btn-primary">パスワードを更新する</button>
+            <button type="submit" id="submitBtn" class="btn-primary">パスワードを更新する</button>
         </form>
 
         <p class="footer-text">
@@ -65,57 +67,131 @@
 
 <script>
 const API_BASE_URL = '';
-const SUPABASE_URL = window.SUPABASE_URL || '';
-const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || '';
-const supabaseClient =
-    window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY
-        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-        : null;
+let recoveryAccessToken = '';
+let recoveryRefreshToken = '';
+let supabaseClient = null;
 
-window.addEventListener('DOMContentLoaded', () => {
-    const hash = window.location.hash.substring(1);
+function showFatalError(msg) {
+    const errorDiv = document.getElementById('error-message');
+    const form = document.getElementById('reset-form');
+    if (errorDiv) {
+        errorDiv.innerText = msg;
+        errorDiv.style.display = 'block';
+    }
+    if (form) {
+        form.style.display = 'none';
+    }
+}
+
+async function initSupabaseFromBackend() {
+    let url = window.SUPABASE_URL || '';
+    let anonKey = window.SUPABASE_ANON_KEY || '';
+
+    if (!url || !anonKey) {
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/auth-config`);
+            if (res.ok) {
+                const cfg = await res.json();
+                url = cfg.supabase_url || '';
+                anonKey = cfg.supabase_anon_key || '';
+            }
+        } catch (_) {
+            // フォールバックとしてサーバーAPI経由の更新を使用
+        }
+    }
+
+    if (window.supabase && url && anonKey) {
+        supabaseClient = window.supabase.createClient(url, anonKey);
+        if (recoveryAccessToken && recoveryRefreshToken) {
+            await supabaseClient.auth.setSession({
+                access_token: recoveryAccessToken,
+                refresh_token: recoveryRefreshToken,
+            });
+        }
+    }
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+    const hash = window.location.hash.startsWith('#')
+        ? window.location.hash.substring(1)
+        : window.location.hash;
     const params = new URLSearchParams(hash);
+
     const errorCode = params.get('error_code');
+    const errorDesc = params.get('error_description');
+    recoveryAccessToken = params.get('access_token') || '';
+    recoveryRefreshToken = params.get('refresh_token') || '';
 
-    if (errorCode) {
-        const errorDiv = document.getElementById('error-message');
-        const form = document.getElementById('reset-form');
-
+    if (errorCode || errorDesc) {
         let msg = "リンクが無効です。";
         if (errorCode === 'otp_expired') {
             msg = "パスワード再設定リンクの有効期限が切れているか、すでに使用されています。もう一度申請してください。";
+        } else if (errorDesc) {
+            msg = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
         }
+        showFatalError(msg);
+        return;
+    }
 
-        if (errorDiv) {
-            errorDiv.innerText = msg;
-            errorDiv.style.display = 'block';
+    await initSupabaseFromBackend();
+
+    if (!recoveryAccessToken && supabaseClient) {
+        const { data } = await supabaseClient.auth.getSession();
+        if (data && data.session && data.session.access_token) {
+            recoveryAccessToken = data.session.access_token;
         }
-        if (form) {
-            form.style.display = 'none';
-        }
+    }
+
+    if (!recoveryAccessToken) {
+        showFatalError("再設定用の認証トークンが見つかりません。メール内のリンクから再度アクセスしてください。");
     }
 });
 
 async function handlePasswordReset(event) {
     event.preventDefault();
     const newPasswordInput = document.getElementById("newPassword");
+    const submitBtn = document.getElementById("submitBtn");
     const newPassword = newPasswordInput ? newPasswordInput.value : '';
 
+    if (!newPassword || newPassword.length < 6) {
+        alert("パスワードは6文字以上で入力してください。");
+        return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+
     try {
-        if (!supabaseClient) {
-            throw new Error("Supabase URL または Anon Key が設定されていません。");
+        if (supabaseClient && recoveryAccessToken) {
+            const { error } = await supabaseClient.auth.updateUser({
+                password: newPassword
+            });
+            if (error) throw error;
+        } else if (recoveryAccessToken) {
+            const res = await fetch(`${API_BASE_URL}/api/users/password-reset`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${recoveryAccessToken}`
+                },
+                body: JSON.stringify({
+                    new_password: newPassword,
+                    access_token: recoveryAccessToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.detail || "パスワードの更新に失敗しました。");
+            }
+        } else {
+            throw new Error("認証トークンがありません。メールのリンクから開き直してください。");
         }
-
-        const { error } = await supabaseClient.auth.updateUser({
-            password: newPassword
-        });
-
-        if (error) throw error;
 
         alert("パスワードが正常に更新されました！ログイン画面へ移動します。");
         window.location.href = "/login.html";
     } catch (error) {
         alert("エラー: " + (error.message || "パスワードの更新に失敗しました。"));
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
     }
 }
 </script>
