@@ -182,33 +182,34 @@ def reset_password(
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-
 @app.post("/api/forgot-password")
 def forgot_password(data: PasswordResetRequestSchema):
     try:
         resend.api_key = os.environ.get("RESEND_API_KEY", "")
         admin_supabase = get_supabase_admin_client()
-        users_response = admin_supabase.auth.admin.list_users()
 
-        users_list = []
-        if isinstance(users_response, list):
-            users_list = users_response
-        elif hasattr(users_response, "users"):
-            users_list = users_response.users  # type: ignore
-        elif isinstance(users_response, dict):
-            users_list = users_response.get("users", [])
+        redirect_to = f"{APP_BASE_URL}/reset2.html"
 
-        target_user = None
-        for u in users_list:
-            u_email = getattr(u, "email", None) or (u.get("email") if isinstance(u, dict) else None)
-            if u_email == data.email:
-                target_user = u
-                break
+        # Supabase Admin API でリカバリーリンクを生成
+        link_response = admin_supabase.auth.admin.generate_link({
+            "type": "recovery",
+            "email": data.email,
+            "options": {
+                "redirect_to": redirect_to,
+            },
+        })
 
-        if not target_user:
-            return {"message": "パスワード再設定メールを送信しました"}
+        reset_link = None
+        if isinstance(link_response, dict):
+            props = link_response.get("properties") or {}
+            reset_link = props.get("action_link") or link_response.get("action_link")
+        else:
+            props = getattr(link_response, "properties", None)
+            reset_link = getattr(props, "action_link", None) or getattr(link_response, "action_link", None)
 
-        reset_link = f"{APP_BASE_URL}/reset2.html"
+        # 万が一 action_link が取得できない場合のみフォールバック
+        if not reset_link:
+            reset_link = redirect_to
 
         params = {
             "from": RESEND_FROM,
@@ -224,6 +225,7 @@ def forgot_password(data: PasswordResetRequestSchema):
                             パスワードを再設定する
                         </a>
                     </p>
+                    <p style="font-size: 12px; color: #666;">※このリンクには有効期限があります。心当たりがない場合はこのメールを破棄してください。</p>
                 </div>
             """,
         }
@@ -235,7 +237,6 @@ def forgot_password(data: PasswordResetRequestSchema):
     except Exception as e:
         print(f"Password reset error: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
-
 
 # 1. SNSデータ収集 & AI解析トリガーAPI (バックグラウンド実行)
 @app.post("/api/collect")
