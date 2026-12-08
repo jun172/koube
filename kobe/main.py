@@ -7,11 +7,10 @@ import uvicorn
 from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from supabase import Client
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from typing import List, Optional, Dict, Any
 from ai import IntegratedAnalysisEngine
 from database import get_supabase_client, get_supabase_admin_client
 from x import KobeMultiCSVAnalyzer
@@ -42,6 +41,10 @@ RESEND_FROM = os.environ.get(
     "RESEND_FROM_EMAIL",
     "神戸市SNS分析ダッシュボード <info@kobe-city.bid>",
 )
+APP_BASE_URL = os.environ.get(
+    "APP_BASE_URL",
+    "https://koube-1050411145195.asia-northeast2.run.app",
+).rstrip("/")
 
 
 class IssueCatalogCreate(BaseModel):
@@ -116,13 +119,15 @@ def signup(user: SignupSchema):
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+
 @app.get("/api/auth-config")
 def get_auth_config():
     return {
         "supabase_url": os.environ.get("SUPABASE_URL", ""),
         "supabase_anon_key": os.environ.get("SUPABASE_KEY", ""),
     }
-    
+
+
 @app.post("/api/login")
 def login(user: UserSchema):
     try:
@@ -203,7 +208,7 @@ def forgot_password(data: PasswordResetRequestSchema):
         if not target_user:
             return {"message": "パスワード再設定メールを送信しました"}
 
-        reset_link = "https://koube-production.up.railway.app/reset2.html"
+        reset_link = f"{APP_BASE_URL}/reset2.html"
 
         params = {
             "from": RESEND_FROM,
@@ -515,7 +520,8 @@ def get_post_tree(post_id: str):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    
+
+
 @app.post("/api/posts")
 def create_post(post: PostCreate):
     try:
