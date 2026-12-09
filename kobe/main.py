@@ -1,20 +1,581 @@
+import json
 import os
-from pathlib import Path
+import re
+import time
 import traceback
 import uuid
+from collections import defaultdict, deque
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Deque, Dict, List, Literal, Optional, Set, Tuple
+
 import resend
 import uvicorn
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, Header
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
-from supabase import Client
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.middleware.base import BaseHTTPMiddleware
+from supabase import Client
+
 from ai import IntegratedAnalysisEngine
-from database import get_supabase_client, get_supabase_admin_client
-from x import KobeMultiCSVAnalyzer
+from database import get_supabase_admin_client, get_supabase_client
 from stop_flag import request_stop_ai, request_stop_x
+from x import KobeMultiCSVAnalyzer
+
+try:
+    import redis  # type: ignore
+except ImportError:
+    redis = None
+
+
+# =====================================================================
+# セキュリティ＆運用設定（環境変数で段階的に厳格化可能）
+# =====================================================================
+BASE_DIR = Path(__file__).resolve().parent
+SECURITY_LOG_PATH = Path(
+    os.environ.get("SECURITY_LOG_PATH", str(BASE_DIR / "security_events.jsonl"))
+)
+
+# ステップ1: WAF モード ("monitor" = 記録のみ, "block" = 403で遮断)
+WAF_MODE = os.environ.get("WAF_MODE", "monitor").lower()
+
+# アプリ防御: レート制限＆リクエストボディ上限（デフォルト 1MB）
+RATE_LIMIT_WINDOW_SEC = int(os.environ.get("RATE_LIMIT_WINDOW_SEC", "60"))
+RATE_LIMIT_MAX_REQUESTS = int(os.environ.get("RATE_LIMIT_MAX_REQUESTS", "120"))
+MAX_REQUEST_BODY_BYTES = int(os.environ.get("MAX_REQUEST_BODY_BYTES", str(1024 * 1024)))
+
+# ステップ2: IDS 検知しきい値（直近 IDS_WINDOW_SEC 秒間）
+IDS_WINDOW_SEC = int(os.environ.get("IDS_WINDOW_SEC", "60"))
+IDS_401_THRESHOLD = int(os.environ.get("IDS_401_THRESHOLD", "8"))
+IDS_WAF_THRESHOLD = int(os.environ.get("IDS_WAF_THRESHOLD", "5"))
+IDS_ERROR_THRESHOLD = int(os.environ.get("IDS_ERROR_THRESHOLD", "15"))
+
+# ステップ3: IPS 一時ブロック設定
+IPS_ENABLED = os.environ.get("IPS_ENABLED", "false").lower() == "true"
+IPS_BLOCK_DURATION_SEC = int(os.environ.get("IPS_BLOCK_DURATION_SEC", "300"))
+REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+
+# 検証中に自分を締め出さないためのホワイトリスト（カンマ区切り）
+WHITELIST_IPS: Set[str] = {
+    ip.strip()
+    for ip in os.environ.get("WHITELIST_IPS", "127.0.0.1,::1").split(",")
+    if ip.strip()
+}
+
+# セキュリティ管理API用トークン
+ADMIN_SECURITY_TOKEN = os.environ.get("ADMIN_SECURITY_TOKEN", "dev-admin-token")
+
+# 既存画面・APIの互換性を保ちつつ、認証を必須化するフラグ（本番は "true" 推奨）
+REQUIRE_AUTH_FOR_SENSITIVE_APIS = (
+    os.environ.get("REQUIRE_AUTH_FOR_SENSITIVE_APIS", "false").lower() == "true"
+)
+
+# 内部エラー詳細をレスポンスに露出するかどうか（本番は "false" 推奨）
+EXPOSE_ERROR_DETAILS = (
+    os.environ.get("EXPOSE_ERROR_DETAILS", "false").lower() == "true"
+)
+
+APP_BASE_URL = os.environ.get(
+    "APP_BASE_URL",
+    "https://koube-1050411145195.asia-northeast2.run.app",
+).rstrip("/")
+
+
+def _parse_allowed_origins() -> List[str]:
+    """CORS許可オリジン一覧を生成（未指定時は APP_BASE_URL とローカル開発URL）"""
+    raw = os.environ.get("ALLOWED_ORIGINS", "").strip()
+    if raw:
+        return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+    defaults = [
+        APP_BASE_URL,
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+    return list(dict.fromkeys([u for u in defaults if u]))
+
+
+ALLOWED_ORIGINS = _parse_allowed_origins()
+
+
+# =====================================================================
+# 構造化ログ（security_events.jsonl）＆ WAF 検査
+# =====================================================================
+@dataclass
+class SecurityEvent:
+    timestamp: str
+    client_ip: str
+    method: str
+    path: str
+    query: str
+    user_agent: str
+    status_code: int
+    event_type: str
+    rule_name: str = ""
+    detail: str = ""
+
+
+XSS_PATTERNS = [
+    re.compile(r"<\s*script\b", re.IGNORECASE),
+    re.compile(r"javascript\s*:", re.IGNORECASE),
+    re.compile(r"on(error|onload|onclick|mouseover)\s*=", re.IGNORECASE),
+]
+
+SQLI_PATTERNS = [
+    re.compile(
+        r"(\bUNION\b\s+\bSELECT\b|\bSELECT\b.+\bFROM\b|\bDROP\b\s+\bTABLE\b|\bINSERT\b\s+\bINTO\b)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"(--|/\*|\*/|;\s*(shutdown|xp_cmdshell))", re.IGNORECASE),
+    re.compile(r"('\s*OR\s+'1'\s*=\s*'1'|\"\s*OR\s+\"1\"\s*=\s\"1\")", re.IGNORECASE),
+]
+
+TRAVERSAL_PATTERNS = [
+    re.compile(r"(\.\./|\.\.\\|%2e%2e%2f|%2e%2e/)", re.IGNORECASE),
+    re.compile(r"(/etc/passwd|/windows/win\.ini)", re.IGNORECASE),
+]
+
+SUSPICIOUS_UA_PATTERNS = [
+    re.compile(r"(sqlmap|nikto|nmap|masscan|acunetix|dirbuster|gobuster)", re.IGNORECASE),
+]
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def extract_client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def write_security_event(event: SecurityEvent) -> None:
+    SECURITY_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with SECURITY_LOG_PATH.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(asdict(event), ensure_ascii=False) + "\n")
+
+
+def inspect_request_for_waf(
+    path: str,
+    query: str,
+    headers: Dict[str, str],
+    body_text: str,
+) -> Optional[Tuple[str, str]]:
+    ua = headers.get("user-agent", "")
+    for pat in SUSPICIOUS_UA_PATTERNS:
+        if pat.search(ua):
+            return ("SUSPICIOUS_UA", f"User-Agent matched: {ua[:80]}")
+
+    target_path_query = f"{path}?{query}" if query else path
+    for pat in TRAVERSAL_PATTERNS:
+        if pat.search(target_path_query) or pat.search(body_text):
+            return ("PATH_TRAVERSAL", f"Path/Body matched traversal pattern on {path}")
+
+    combined_input = f"{target_path_query}\n{body_text}"
+    for pat in XSS_PATTERNS:
+        if pat.search(combined_input):
+            return ("XSS", f"XSS pattern detected on {path}")
+
+    for pat in SQLI_PATTERNS:
+        if pat.search(combined_input):
+            return ("SQLI", f"SQLi pattern detected on {path}")
+
+    return None
+
+
+# =====================================================================
+# IPS（インメモリ / Redis 一時ブロック）＆ IDS（ログ集計・異常検知）
+# =====================================================================
+class IPSBlockManager:
+    def __init__(self, whitelist: Set[str], default_ttl: int = 300, redis_url: str = ""):
+        self.whitelist = whitelist
+        self.default_ttl = default_ttl
+        self._memory_blocks: Dict[str, float] = {}
+        self._redis_client: Optional[Any] = None
+
+        if redis_url and redis is not None:
+            try:
+                client = redis.Redis.from_url(redis_url, decode_responses=True)
+                client.ping()
+                self._redis_client = client
+            except Exception as exc:
+                print(f"[IPS] Redis接続失敗のためインメモリブロックリストを使用します: {exc}")
+                self._redis_client = None
+
+    def _key(self, ip: str) -> str:
+        return f"ips:blocked:{ip}"
+
+    @staticmethod
+    def _to_positive_int_ttl(ttl_val: Any) -> int:
+        """Redis の ttl() 戻り値（型スタブ上は ResponseT | Awaitable[Any]）を安全に正の int へ変換"""
+        if isinstance(ttl_val, bool) or ttl_val is None:
+            return 0
+        if isinstance(ttl_val, (int, float)):
+            return int(ttl_val) if ttl_val > 0 else 0
+        if isinstance(ttl_val, (str, bytes)):
+            try:
+                parsed = int(float(ttl_val))
+                return parsed if parsed > 0 else 0
+            except (ValueError, TypeError):
+                return 0
+        return 0
+
+    def is_blocked(self, ip: str) -> Tuple[bool, int]:
+        if not IPS_ENABLED or ip in self.whitelist:
+            return (False, 0)
+
+        now = time.time()
+        if self._redis_client is not None:
+            try:
+                raw_ttl = self._redis_client.ttl(self._key(ip))
+                ttl_sec = self._to_positive_int_ttl(raw_ttl)
+                if ttl_sec > 0:
+                    return (True, ttl_sec)
+                return (False, 0)
+            except Exception as exc:
+                print(f"[IPS] Redis TTL確認エラー（インメモリへフォールバック）: {exc}")
+
+        exp = self._memory_blocks.get(ip)
+        if exp is None:
+            return (False, 0)
+        if exp <= now:
+            del self._memory_blocks[ip]
+            return (False, 0)
+        return (True, int(exp - now))
+
+    def block_ip(self, ip: str, reason: str, duration_sec: Optional[int] = None) -> bool:
+        if ip in self.whitelist:
+            print(f"[IPS] ホワイトリスト対象IPのためブロックをスキップ: {ip} ({reason})")
+            return False
+
+        ttl = duration_sec or self.default_ttl
+        now = time.time()
+        if self._redis_client is not None:
+            try:
+                self._redis_client.setex(self._key(ip), ttl, reason)
+            except Exception as exc:
+                print(f"[IPS] Redis ブロック保存エラー（インメモリへフォールバック）: {exc}")
+                self._memory_blocks[ip] = now + ttl
+        else:
+            self._memory_blocks[ip] = now + ttl
+
+        write_security_event(
+            SecurityEvent(
+                timestamp=utc_now_iso(),
+                client_ip=ip,
+                method="SYSTEM",
+                path="/ips/block",
+                query="",
+                user_agent="SecurityIPS",
+                status_code=403,
+                event_type="ips_block",
+                rule_name="IPS_TEMP_BLOCK",
+                detail=f"Blocked for {ttl}s. Reason: {reason}",
+            )
+        )
+        print(f"🚫 [IPS ALERT] IP {ip} を {ttl}秒間ブロックしました（理由: {reason}）")
+        return True
+
+    def unblock_ip(self, ip: str) -> None:
+        if self._redis_client is not None:
+            try:
+                self._redis_client.delete(self._key(ip))
+            except Exception as exc:
+                print(f"[IPS] Redis ブロック解除エラー: {exc}")
+        self._memory_blocks.pop(ip, None)
+        print(f"✅ [IPS] IP {ip} のブロックを解除しました")
+
+    def list_blocked_ips(self) -> Dict[str, int]:
+        now = time.time()
+        result: Dict[str, int] = {}
+        if self._redis_client is not None:
+            try:
+                for k in self._redis_client.scan_iter(match="ips:blocked:*"):
+                    key_str = str(k)
+                    ip = key_str.replace("ips:blocked:", "", 1)
+                    raw_ttl = self._redis_client.ttl(key_str)
+                    ttl_sec = self._to_positive_int_ttl(raw_ttl)
+                    if ttl_sec > 0:
+                        result[ip] = ttl_sec
+                return result
+            except Exception as exc:
+                print(f"[IPS] Redis 一覧取得エラー（インメモリへフォールバック）: {exc}")
+
+        expired = [ip for ip, exp in self._memory_blocks.items() if exp <= now]
+        for ip in expired:
+            del self._memory_blocks[ip]
+        for ip, exp in self._memory_blocks.items():
+            result[ip] = int(exp - now)
+        return result
+
+
+class IDSEngine:
+    def __init__(
+        self,
+        log_path: Path = SECURITY_LOG_PATH,
+        window_sec: int = IDS_WINDOW_SEC,
+        ips_manager: Optional[IPSBlockManager] = None,
+    ):
+        self.log_path = log_path
+        self.window_sec = window_sec
+        self.ips_manager = ips_manager
+        self._last_pos = 0
+        self._alerted_keys: Set[str] = set()
+        self._401_by_ip: Dict[str, Deque[float]] = defaultdict(deque)
+        self._waf_by_ip: Dict[str, Deque[float]] = defaultdict(deque)
+        self._err_by_ip: Dict[str, Deque[float]] = defaultdict(deque)
+
+    @staticmethod
+    def _prune(dq: Deque[float], cutoff: float) -> None:
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+
+    def _emit_alert(self, alert_type: str, ip: str, count: int, message: str) -> None:
+        bucket = int(time.time() // max(1, self.window_sec // 2))
+        dedup_key = f"{alert_type}:{ip}:{bucket}"
+        if dedup_key in self._alerted_keys:
+            return
+        self._alerted_keys.add(dedup_key)
+
+        print(f"⚠️ [IDS ALERT][{alert_type}] IP={ip} count={count} in {self.window_sec}s - {message}")
+        if self.ips_manager is not None and IPS_ENABLED:
+            self.ips_manager.block_ip(ip=ip, reason=f"IDS:{alert_type} ({message})")
+
+    def poll_and_analyze(self) -> List[Dict[str, Any]]:
+        if not self.log_path.exists():
+            return []
+
+        file_size = self.log_path.stat().st_size
+        if file_size < self._last_pos:
+            self._last_pos = 0
+
+        new_events: List[Dict[str, Any]] = []
+        with self.log_path.open("r", encoding="utf-8") as f:
+            f.seek(self._last_pos)
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    new_events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+            self._last_pos = f.tell()
+
+        now = time.time()
+        cutoff = now - self.window_sec
+
+        for ev in new_events:
+            ip = str(ev.get("client_ip") or "unknown")
+            ev_type = str(ev.get("event_type") or "")
+            status = int(ev.get("status_code") or 0)
+
+            if ev_type == "auth_fail" or status == 401:
+                self._401_by_ip[ip].append(now)
+            if ev_type == "waf_hit":
+                self._waf_by_ip[ip].append(now)
+            if status >= 400:
+                self._err_by_ip[ip].append(now)
+
+        alerts_triggered: List[Dict[str, Any]] = []
+        all_ips = set(self._401_by_ip.keys()) | set(self._waf_by_ip.keys()) | set(self._err_by_ip.keys())
+
+        for ip in all_ips:
+            self._prune(self._401_by_ip[ip], cutoff)
+            self._prune(self._waf_by_ip[ip], cutoff)
+            self._prune(self._err_by_ip[ip], cutoff)
+
+            c401 = len(self._401_by_ip[ip])
+            cwaf = len(self._waf_by_ip[ip])
+            cerr = len(self._err_by_ip[ip])
+
+            if c401 >= IDS_401_THRESHOLD:
+                msg = f"短時間の401認証失敗連発 ({c401}回)"
+                self._emit_alert("BRUTE_FORCE_401", ip, c401, msg)
+                alerts_triggered.append({"type": "BRUTE_FORCE_401", "ip": ip, "count": c401})
+
+            if cwaf >= IDS_WAF_THRESHOLD:
+                msg = f"WAF不審パターン検知が急増 ({cwaf}回)"
+                self._emit_alert("WAF_SPIKE", ip, cwaf, msg)
+                alerts_triggered.append({"type": "WAF_SPIKE", "ip": ip, "count": cwaf})
+
+            if cerr >= IDS_ERROR_THRESHOLD:
+                msg = f"4xx/5xxエラー急増・スキャンの疑い ({cerr}回)"
+                self._emit_alert("SCAN_ERROR_SPIKE", ip, cerr, msg)
+                alerts_triggered.append({"type": "SCAN_ERROR_SPIKE", "ip": ip, "count": cerr})
+
+        return alerts_triggered
+
+
+class SecurityDefenseMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, ips_manager: IPSBlockManager, ids_engine: IDSEngine):
+        super().__init__(app)
+        self.ips_manager = ips_manager
+        self.ids_engine = ids_engine
+        self._rate_buckets: Dict[str, Deque[float]] = defaultdict(deque)
+
+    def _check_rate_limit(self, ip: str) -> bool:
+        if ip in WHITELIST_IPS:
+            return True
+        now = time.time()
+        cutoff = now - RATE_LIMIT_WINDOW_SEC
+        dq = self._rate_buckets[ip]
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= RATE_LIMIT_MAX_REQUESTS:
+            return False
+        dq.append(now)
+        return True
+
+    @staticmethod
+    def _apply_security_headers(response, is_https: bool) -> None:
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline' https:; "
+            "style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; "
+            "connect-src 'self' https:;"
+        )
+        if is_https:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+    async def dispatch(self, request: Request, call_next):
+        client_ip = extract_client_ip(request)
+        path = request.url.path
+        query = str(request.url.query or "")
+        headers_dict = {k.lower(): v for k, v in request.headers.items()}
+        is_https = (
+            request.url.scheme == "https"
+            or headers_dict.get("x-forwarded-proto", "").lower() == "https"
+        )
+
+        # [IPS] 一時ブロック中か確認
+        blocked, retry_after = self.ips_manager.is_blocked(client_ip)
+        if blocked:
+            resp = JSONResponse(
+                status_code=403,
+                content={"detail": "Access temporarily blocked by IPS.", "retry_after_sec": retry_after},
+                headers={"Retry-After": str(retry_after)},
+            )
+            self._apply_security_headers(resp, is_https)
+            return resp
+
+        # [Defense] ボディサイズ上限チェック（413）
+        content_length_raw = headers_dict.get("content-length")
+        if content_length_raw and content_length_raw.isdigit():
+            if int(content_length_raw) > MAX_REQUEST_BODY_BYTES and client_ip not in WHITELIST_IPS:
+                resp = JSONResponse(status_code=413, content={"detail": "Request body too large."})
+                self._apply_security_headers(resp, is_https)
+                return resp
+
+        # [Defense] レート制限（429）
+        if not self._check_rate_limit(client_ip):
+            write_security_event(
+                SecurityEvent(
+                    timestamp=utc_now_iso(),
+                    client_ip=client_ip,
+                    method=request.method,
+                    path=path,
+                    query=query,
+                    user_agent=headers_dict.get("user-agent", ""),
+                    status_code=429,
+                    event_type="rate_limit",
+                    rule_name="RATE_LIMIT_EXCEEDED",
+                    detail=f"Exceeded {RATE_LIMIT_MAX_REQUESTS} req/{RATE_LIMIT_WINDOW_SEC}s",
+                )
+            )
+            self.ids_engine.poll_and_analyze()
+            resp = JSONResponse(status_code=429, content={"detail": "Too many requests."})
+            self._apply_security_headers(resp, is_https)
+            return resp
+
+        # [WAF] ボディ読み取り＆検査
+        body_bytes = await request.body()
+        if len(body_bytes) > MAX_REQUEST_BODY_BYTES and client_ip not in WHITELIST_IPS:
+            resp = JSONResponse(status_code=413, content={"detail": "Request body too large."})
+            self._apply_security_headers(resp, is_https)
+            return resp
+
+        body_text = body_bytes.decode("utf-8", errors="ignore")[:4096] if body_bytes else ""
+
+        waf_hit = inspect_request_for_waf(path=path, query=query, headers=headers_dict, body_text=body_text)
+        if waf_hit is not None:
+            rule_name, detail = waf_hit
+            should_block = (WAF_MODE == "block") and (client_ip not in WHITELIST_IPS)
+            status_for_log = 403 if should_block else 200
+
+            write_security_event(
+                SecurityEvent(
+                    timestamp=utc_now_iso(),
+                    client_ip=client_ip,
+                    method=request.method,
+                    path=path,
+                    query=query,
+                    user_agent=headers_dict.get("user-agent", ""),
+                    status_code=status_for_log,
+                    event_type="waf_hit",
+                    rule_name=rule_name,
+                    detail=f"mode={WAF_MODE} | {detail}",
+                )
+            )
+            self.ids_engine.poll_and_analyze()
+
+            if should_block:
+                resp = JSONResponse(
+                    status_code=403,
+                    content={"detail": "Request blocked by WAF.", "rule": rule_name},
+                )
+                self._apply_security_headers(resp, is_https)
+                return resp
+
+        # [App] 通常のハンドラ実行
+        response = await call_next(request)
+        self._apply_security_headers(response, is_https)
+
+        ev_type = "access"
+        if response.status_code == 401:
+            ev_type = "auth_fail"
+        elif response.status_code >= 400:
+            ev_type = "http_error"
+
+        write_security_event(
+            SecurityEvent(
+                timestamp=utc_now_iso(),
+                client_ip=client_ip,
+                method=request.method,
+                path=path,
+                query=query,
+                user_agent=headers_dict.get("user-agent", ""),
+                status_code=response.status_code,
+                event_type=ev_type,
+                detail=f"status={response.status_code}",
+            )
+        )
+        self.ids_engine.poll_and_analyze()
+        return response
+
+
+# =====================================================================
+# FastAPI アプリ初期化・エラー隠蔽・認証依存関係
+# =====================================================================
+ips_manager = IPSBlockManager(
+    whitelist=WHITELIST_IPS,
+    default_ttl=IPS_BLOCK_DURATION_SEC,
+    redis_url=REDIS_URL,
+)
+ids_engine = IDSEngine(
+    log_path=SECURITY_LOG_PATH,
+    window_sec=IDS_WINDOW_SEC,
+    ips_manager=ips_manager,
+)
 
 app = FastAPI(
     title="Unmute City Backend",
@@ -25,78 +586,195 @@ app = FastAPI(
     openapi_url=None,
 )
 
-# CORS設定
+_allow_all_origins = "*" in ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["*"] if _allow_all_origins else ALLOWED_ORIGINS,
+    allow_credentials=not _allow_all_origins,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Admin-Token"],
 )
+app.add_middleware(SecurityDefenseMiddleware, ips_manager=ips_manager, ids_engine=ids_engine)
 
-# 各種クライアントの初期化
 supabase: Client = get_supabase_client()
 x_client = KobeMultiCSVAnalyzer()
 RESEND_FROM = os.environ.get(
     "RESEND_FROM_EMAIL",
     "神戸市SNS分析ダッシュボード <info@kobe-city.bid>",
 )
-APP_BASE_URL = os.environ.get(
-    "APP_BASE_URL",
-    "https://koube-1050411145195.asia-northeast2.run.app",
-).rstrip("/")
 
 
-class IssueCatalogCreate(BaseModel):
-    history_id: Optional[str] = None
-    main_category: str
-    sub_category: str
-    detail_category: str
-    ai_summary: str
-    total_priority_score: int
+def safe_error_detail(exc: Exception, fallback_message: str) -> str:
+    """内部例外詳細やスタックトレースを外部へ漏らさないためのヘルパー"""
+    if EXPOSE_ERROR_DETAILS:
+        return f"{fallback_message}: {str(exc)}"
+    return fallback_message
 
 
-class UserSchema(BaseModel):
-    name: str
-    email: str
-    password: str
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    print("========== 未処理例外発生 ==========")
+    traceback.print_exc()
+    print("====================================")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": safe_error_detail(exc, "サーバー内部エラーが発生しました。")},
+    )
 
 
-class SignupSchema(BaseModel):
-    name: str
-    email: str
-    password: str
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        return token or None
+    return None
 
 
-class PostCreate(BaseModel):
-    post_text: str
-    platform: str = "WebDashboard"
+def _verify_supabase_token(token: str) -> Dict[str, Any]:
+    """Supabase アクセストークンを検証し、ユーザー情報を返す"""
+    user_res = supabase.auth.get_user(token)
+    authed_user = getattr(user_res, "user", None)
+    user_id = getattr(authed_user, "id", None)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="認証トークンが無効または期限切れです。")
+    return {
+        "id": str(user_id),
+        "email": getattr(authed_user, "email", None),
+    }
 
 
-class PasswordResetSchema(BaseModel):
-    new_password: str
-    access_token: Optional[str] = None
+def require_authenticated_user(
+    authorization: Optional[str] = Header(None),
+) -> Optional[Dict[str, Any]]:
+    """
+    REQUIRE_AUTH_FOR_SENSITIVE_APIS=true の場合は Supabase Bearer トークンを必須検証する。
+    false の場合でもトークンが付与されていれば検証し、未付与なら既存互換のため通過させる。
+    """
+    token = _extract_bearer_token(authorization)
+    if not token:
+        if REQUIRE_AUTH_FOR_SENSITIVE_APIS:
+            raise HTTPException(status_code=401, detail="認証が必要です。")
+        return None
+
+    try:
+        return _verify_supabase_token(token)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=401, detail="認証に失敗しました。")
 
 
-class PasswordResetRequestSchema(BaseModel):
-    email: str
+def _verify_security_admin(token: Optional[str]) -> None:
+    if not token or token != ADMIN_SECURITY_TOKEN:
+        raise HTTPException(status_code=403, detail="Forbidden")
 
 
-class CollectionRequest(BaseModel):
-    tags: List[str] = []
-    mode: str = "or"  # "or" または "and"
+# =====================================================================
+# 入力モデル（Pydantic 厳格化・文字数制限・不正フィールド拒否）
+# =====================================================================
+class StrictBaseModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-# --- 静的ファイル・フロントエンド配信設定 ---
-BASE_DIR = Path(__file__).resolve().parent
+class IssueCatalogCreate(StrictBaseModel):
+    history_id: Optional[str] = Field(default=None, max_length=64)
+    main_category: str = Field(..., min_length=1, max_length=100)
+    sub_category: str = Field(..., min_length=1, max_length=100)
+    detail_category: str = Field(..., min_length=1, max_length=150)
+    ai_summary: str = Field(..., min_length=1, max_length=2000)
+    total_priority_score: int = Field(..., ge=0, le=10000)
+
+
+class UserSchema(StrictBaseModel):
+    name: Optional[str] = Field(default="", max_length=100)
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=6, max_length=256)
+
+
+class SignupSchema(StrictBaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=8, max_length=256)
+
+
+class PostCreate(StrictBaseModel):
+    post_text: str = Field(..., min_length=1, max_length=5000)
+    platform: str = Field(default="WebDashboard", min_length=1, max_length=50)
+
+
+class PasswordResetSchema(StrictBaseModel):
+    new_password: str = Field(..., min_length=8, max_length=256)
+    access_token: Optional[str] = Field(default=None, max_length=4096)
+
+
+class PasswordResetRequestSchema(StrictBaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class CollectionRequest(StrictBaseModel):
+    tags: List[str] = Field(default_factory=list, max_length=20)
+    mode: Literal["or", "and"] = "or"
+
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, v: List[str]) -> List[str]:
+        cleaned: List[str] = []
+        for tag in v:
+            t = str(tag).strip()
+            if not t:
+                continue
+            if len(t) > 60:
+                raise ValueError("各タグは60文字以内で指定してください。")
+            cleaned.append(t)
+        return cleaned
+
+
+class UnblockIPRequest(StrictBaseModel):
+    ip: str = Field(..., min_length=3, max_length=64)
+
+
+# =====================================================================
+# セキュリティ運用管理エンドポイント
+# =====================================================================
+@app.post("/api/security/ids/scan")
+def run_ids_scan(x_admin_token: Optional[str] = Header(None)):
+    _verify_security_admin(x_admin_token)
+    alerts = ids_engine.poll_and_analyze()
+    return {"alerts": alerts, "blocked_ips": ips_manager.list_blocked_ips()}
+
+
+@app.get("/api/security/ips/blocked")
+def get_blocked_ips(x_admin_token: Optional[str] = Header(None)):
+    _verify_security_admin(x_admin_token)
+    return {"ips_enabled": IPS_ENABLED, "blocked_ips": ips_manager.list_blocked_ips()}
+
+
+@app.post("/api/security/ips/unblock")
+def unblock_ip(payload: UnblockIPRequest, x_admin_token: Optional[str] = Header(None)):
+    _verify_security_admin(x_admin_token)
+    ips_manager.unblock_ip(payload.ip)
+    return {"message": f"Unblocked {payload.ip}", "blocked_ips": ips_manager.list_blocked_ips()}
+
+
+# =====================================================================
+# 静的ファイル・フロントエンド配信設定
+# =====================================================================
 STATIC_DIR = BASE_DIR / "static"
 os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+ALLOWED_STATIC_HTML = {
+    "login.html",
+    "reset.html",
+    "main.html",
+    "reset2.html",
+}
+
 
 def serve_static_html(filename: str):
-    file_path = STATIC_DIR / filename
-    if not file_path.exists():
+    if filename not in ALLOWED_STATIC_HTML:
+        raise HTTPException(status_code=404, detail="Requested page not found.")
+    file_path = (STATIC_DIR / filename).resolve()
+    if not file_path.is_relative_to(STATIC_DIR.resolve()) or not file_path.exists():
         raise HTTPException(status_code=404, detail=f"{filename} not found in static folder.")
     return FileResponse(str(file_path))
 
@@ -106,7 +784,9 @@ def serve_root():
     return serve_static_html("login.html")
 
 
-# --- 認証系 API ---
+# =====================================================================
+# 認証系 API
+# =====================================================================
 @app.post("/api/signup")
 def signup(user: SignupSchema):
     try:
@@ -117,7 +797,7 @@ def signup(user: SignupSchema):
         })
         return {"message": "登録成功", "data": response}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=safe_error_detail(e, "ユーザー登録に失敗しました。"))
 
 
 @app.get("/api/auth-config")
@@ -137,7 +817,7 @@ def login(user: UserSchema):
         })
         return {"message": "ログイン成功", "data": response}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=401, detail=safe_error_detail(e, "メールアドレスまたはパスワードが正しくありません。"))
 
 
 @app.post("/api/logout")
@@ -150,14 +830,7 @@ def reset_password(
     data: PasswordResetSchema,
     authorization: Optional[str] = Header(None),
 ):
-    """
-    リカバリーリンク等から取得した Supabase access_token（Bearer ヘッダーまたは body）を検証し、
-    認証された本人のパスワードのみを更新する。
-    """
-    token = data.access_token
-    if not token and authorization and authorization.lower().startswith("bearer "):
-        token = authorization.split(" ", 1)[1].strip()
-
+    token = data.access_token or _extract_bearer_token(authorization)
     if not token:
         raise HTTPException(
             status_code=401,
@@ -165,32 +838,27 @@ def reset_password(
         )
 
     try:
-        user_res = supabase.auth.get_user(token)
-        authed_user = getattr(user_res, "user", None)
-        user_id = getattr(authed_user, "id", None)
-        if not user_id:
-            raise HTTPException(status_code=401, detail="無効または期限切れの認証トークンです。")
-
+        authed = _verify_supabase_token(token)
+        user_id = authed["id"]
         admin_supabase = get_supabase_admin_client()
         response = admin_supabase.auth.admin.update_user_by_id(
-            str(user_id),
+            user_id,
             {"password": data.new_password},
         )
         return {"message": "パスワードが正常に更新されました", "data": response}
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=safe_error_detail(e, "パスワードの更新に失敗しました。"))
+
 
 @app.post("/api/forgot-password")
 def forgot_password(data: PasswordResetRequestSchema):
     try:
         resend.api_key = os.environ.get("RESEND_API_KEY", "")
         admin_supabase = get_supabase_admin_client()
-
         redirect_to = f"{APP_BASE_URL}/reset2.html"
 
-        # Supabase Admin API でリカバリーリンクを生成
         link_response = admin_supabase.auth.admin.generate_link({
             "type": "recovery",
             "email": data.email,
@@ -207,46 +875,45 @@ def forgot_password(data: PasswordResetRequestSchema):
             props = getattr(link_response, "properties", None)
             reset_link = getattr(props, "action_link", None) or getattr(link_response, "action_link", None)
 
-        # 万が一 action_link が取得できない場合のみフォールバック
-        if not reset_link:
-            reset_link = redirect_to
+        if reset_link:
+            params = {
+                "from": RESEND_FROM,
+                "to": [data.email],
+                "subject": "【神戸市SNS分析ダッシュボード】パスワード再設定のご案内",
+                "html": f"""
+                    <div style="font-family: sans-serif; color: #333; padding: 20px; max-width: 600px; margin: 0 auto;">
+                        <h2 style="color: #1a73e8;">パスワード再設定のご案内</h2>
+                        <p>神戸市SNS分析ダッシュボードをご利用いただきありがとうございます。</p>
+                        <p>パスワード再設定のリクエストを受け付けました。以下のボタンをクリックして設定してください。</p>
+                        <p style="margin: 30px 0; text-align: center;">
+                            <a href="{reset_link}" style="background-color: #1a73e8; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+                                パスワードを再設定する
+                            </a>
+                        </p>
+                        <p style="font-size: 12px; color: #666;">※このリンクには有効期限があります。心当たりがない場合はこのメールを破棄してください。</p>
+                    </div>
+                """,
+            }
+            resend.Emails.send(params)  # type: ignore
 
-        params = {
-            "from": RESEND_FROM,
-            "to": [data.email],
-            "subject": "【神戸市SNS分析ダッシュボード】パスワード再設定のご案内",
-            "html": f"""
-                <div style="font-family: sans-serif; color: #333; padding: 20px; max-width: 600px; margin: 0 auto;">
-                    <h2 style="color: #1a73e8;">パスワード再設定のご案内</h2>
-                    <p>神戸市SNS分析ダッシュボードをご利用いただきありがとうございます。</p>
-                    <p>パスワード再設定のリクエストを受け付けました。以下のボタンをクリックして設定してください。</p>
-                    <p style="margin: 30px 0; text-align: center;">
-                        <a href="{reset_link}" style="background-color: #1a73e8; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
-                            パスワードを再設定する
-                        </a>
-                    </p>
-                    <p style="font-size: 12px; color: #666;">※このリンクには有効期限があります。心当たりがない場合はこのメールを破棄してください。</p>
-                </div>
-            """,
-        }
-        email_response = resend.Emails.send(params)  # type: ignore
-        return {"message": "パスワード再設定メールを送信しました", "resend_data": email_response}
+        return {"message": "パスワード再設定メールを送信しました"}
 
     except HTTPException:
         raise
     except Exception as e:
         print(f"Password reset error: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=safe_error_detail(e, "パスワード再設定メールの送信に失敗しました。"))
 
-# 1. SNSデータ収集 & AI解析トリガーAPI (バックグラウンド実行)
+
+# =====================================================================
+# 分析・データ取得・履歴・キーワード API
+# =====================================================================
 @app.post("/api/collect")
 async def trigger_collection(
     req: Optional[CollectionRequest] = None,
     background_tasks: BackgroundTasks = BackgroundTasks(),
+    _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
 ):
-    """
-    Xデータ収集の完了後、続けてAI分析（IntegratedAnalysisEngine）を自動実行する。
-    """
     tags = req.tags if req and req.tags else ["神戸", "三宮", "道路", "不満"]
     mode = req.mode if req and req.mode else "or"
 
@@ -272,9 +939,8 @@ async def trigger_collection(
     }
 
 
-# 2. 課題・ロジックツリーカタログ取得API
 @app.get("/api/issues")
-def get_issues(history_id: Optional[str] = Query(None)):
+def get_issues(history_id: Optional[str] = Query(default=None, max_length=64)):
     try:
         query = supabase.table("issue_catalog").select("*")
         if history_id:
@@ -283,12 +949,13 @@ def get_issues(history_id: Optional[str] = Query(None)):
         response = query.execute()
         return response.data
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "課題データの取得に失敗しました。"))
 
 
-# 3. 感情分析・優先度スコア結果取得API
 @app.get("/api/analysis/{post_id}")
 def get_analysis_result(post_id: int):
+    if post_id <= 0:
+        raise HTTPException(status_code=400, detail="不正な投稿IDです。")
     try:
         response = supabase.table("ai_analysis_results").select("*").eq("sns_post_id", post_id).execute()
         if not response.data:
@@ -297,10 +964,9 @@ def get_analysis_result(post_id: int):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "分析結果の取得に失敗しました。"))
 
 
-# 4. 履歴一覧取得API
 @app.get("/api/histories")
 def get_chat_histories():
     try:
@@ -312,20 +978,23 @@ def get_chat_histories():
         )
         return response.data
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "履歴一覧の取得に失敗しました。"))
 
 
-# 5. 履歴削除API
 @app.delete("/api/history/{history_id}")
-def delete_chat_history(history_id: str):
+def delete_chat_history(
+    history_id: str,
+    _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
+):
+    if not history_id or len(history_id) > 64 or not re.fullmatch(r"[A-Za-z0-9_-]+", history_id):
+        raise HTTPException(status_code=400, detail="不正な履歴IDです。")
     try:
         response = supabase.table("chat_histories").delete().eq("id", history_id).execute()
         return {"message": "履歴を削除しました", "data": response.data}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "履歴の削除に失敗しました。"))
 
 
-# 不満・課題（complaint）に絞ったAI分析結果を取得するAPI
 @app.get("/api/ai-analyses/complaints")
 def get_complaint_analyses():
     try:
@@ -341,10 +1010,9 @@ def get_complaint_analyses():
         )
         return {"complaints": response.data}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "不満分析データの取得に失敗しました。"))
 
 
-# 6. AI分析結果の一覧と紐づくSNS投稿・地域分類を取得するAPI（Web表示用）
 @app.get("/api/ai-analyses")
 def get_ai_analyses_with_posts():
     try:
@@ -359,7 +1027,7 @@ def get_ai_analyses_with_posts():
         )
         return {"analyses": response.data}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "AI分析一覧の取得に失敗しました。"))
 
 
 # --- 個別HTMLファイル配信設定 ---
@@ -395,7 +1063,11 @@ def serve_reset2():
 
 # --- キーワード検索 & Web表示用API ---
 @app.get("/api/search")
-def search_issues(q: str = Query(..., description="検索キーワード")):
+def search_issues(q: str = Query(..., min_length=1, max_length=100, description="検索キーワード")):
+    cleaned_q = q.strip()
+    if not cleaned_q:
+        raise HTTPException(status_code=400, detail="検索キーワードを入力してください。")
+
     try:
         response = (
             supabase.table("issue_catalog")
@@ -403,7 +1075,7 @@ def search_issues(q: str = Query(..., description="検索キーワード")):
                 "id, platform, post_text, ai_summary, ward, matched_area, "
                 "main_category, likes_count, collected_at, sentiment_score, total_priority_score"
             )
-            .ilike("post_text", f"%{q}%")
+            .ilike("post_text", f"%{cleaned_q}%")
             .order("collected_at", desc=True)
             .execute()
         )
@@ -456,47 +1128,47 @@ def search_issues(q: str = Query(..., description="検索キーワード")):
         try:
             supabase.table("chat_histories").insert({
                 "id": history_id,
-                "query": q,
+                "query": cleaned_q,
                 "results": {"posts": posts},
             }).execute()
         except Exception as insert_err:
             print(f"History save error: {insert_err}")
 
-        return {"query": q, "history_id": history_id, "posts": posts}
+        return {"query": cleaned_q, "history_id": history_id, "posts": posts}
 
     except Exception as e:
         print("========== 検索APIエラー発生 ==========")
         traceback.print_exc()
         print("========================================")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "検索処理に失敗しました。"))
 
 
 @app.get("/api/tree/post/{post_id}")
 def get_post_tree(post_id: str):
+    if not post_id.isdigit() or len(post_id) > 19:
+        raise HTTPException(status_code=400, detail="不正な投稿IDです。")
     try:
         analysis_dict: Optional[Dict[str, Any]] = None
-        if post_id.isdigit():
-            res = (
-                supabase.table("ai_analysis_results")
-                .select("*")
-                .eq("sns_post_id", int(post_id))
-                .limit(1)
-                .execute()
-            )
-            if res.data and isinstance(res.data, list) and isinstance(res.data[0], dict):
-                analysis_dict = res.data[0]
+        res = (
+            supabase.table("ai_analysis_results")
+            .select("*")
+            .eq("sns_post_id", int(post_id))
+            .limit(1)
+            .execute()
+        )
+        if res.data and isinstance(res.data, list) and isinstance(res.data[0], dict):
+            analysis_dict = res.data[0]
 
         catalog_dict: Optional[Dict[str, Any]] = None
-        if post_id.isdigit():
-            cat_res = (
-                supabase.table("issue_catalog")
-                .select("*")
-                .eq("id", int(post_id))
-                .limit(1)
-                .execute()
-            )
-            if cat_res.data and isinstance(cat_res.data, list) and isinstance(cat_res.data[0], dict):
-                catalog_dict = cat_res.data[0]
+        cat_res = (
+            supabase.table("issue_catalog")
+            .select("*")
+            .eq("id", int(post_id))
+            .limit(1)
+            .execute()
+        )
+        if cat_res.data and isinstance(cat_res.data, list) and isinstance(cat_res.data[0], dict):
+            catalog_dict = cat_res.data[0]
 
         if not analysis_dict and not catalog_dict:
             return {"name": "データなし", "children": []}
@@ -513,18 +1185,21 @@ def get_post_tree(post_id: str):
         if detail_cat:
             sub_node["children"] = [{"name": str(detail_cat)}]
 
-        children: List[Dict[str, Any]] = [sub_node]
-
         return {
             "name": str(main_cat),
-            "children": children,
+            "children": [sub_node],
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "ツリーデータの取得に失敗しました。"))
 
 
 @app.post("/api/posts")
-def create_post(post: PostCreate):
+def create_post(
+    post: PostCreate,
+    _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
+):
     try:
         response = supabase.table("sns_posts").insert({
             "platform": post.platform,
@@ -533,7 +1208,7 @@ def create_post(post: PostCreate):
         }).execute()
         return {"message": "投稿が保存されました", "data": response.data}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "投稿の保存に失敗しました。"))
 
 
 @app.get("/api/posts")
@@ -542,11 +1217,14 @@ def get_posts():
         response = supabase.table("sns_posts").select("*").order("id", desc=True).execute()
         return {"posts": response.data}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "投稿一覧の取得に失敗しました。"))
 
 
 @app.post("/api/run-ai-analysis")
-def run_ai_analysis_for_all_posts(background_tasks: BackgroundTasks):
+def run_ai_analysis_for_all_posts(
+    background_tasks: BackgroundTasks,
+    _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
+):
     def task():
         ai_engine = IntegratedAnalysisEngine()
         ai_engine.analyze_and_classify_posts(limit=50)
@@ -556,7 +1234,12 @@ def run_ai_analysis_for_all_posts(background_tasks: BackgroundTasks):
 
 
 @app.get("/api/history/{history_id}")
-def get_history_detail(history_id: str, sentiment: str = "all"):
+def get_history_detail(
+    history_id: str,
+    sentiment: Literal["all", "positive", "negative", "neutral"] = "all",
+):
+    if not history_id or len(history_id) > 64 or not re.fullmatch(r"[A-Za-z0-9_-]+", history_id):
+        raise HTTPException(status_code=400, detail="不正な履歴IDです。")
     try:
         response = supabase.table("chat_histories").select("*").eq("id", history_id).execute()
         if not response.data:
@@ -587,17 +1270,17 @@ def get_history_detail(history_id: str, sentiment: str = "all"):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "履歴詳細の取得に失敗しました。"))
 
 
 @app.post("/api/stop-x")
-def stop_x_collection():
+def stop_x_collection(_user: Optional[Dict[str, Any]] = Depends(require_authenticated_user)):
     request_stop_x()
     return {"message": "Xデータ収集の中断リクエストを送信しました。"}
 
 
 @app.post("/api/stop-ai")
-def stop_ai_analysis():
+def stop_ai_analysis(_user: Optional[Dict[str, Any]] = Depends(require_authenticated_user)):
     request_stop_ai()
     return {"message": "AI一括解析の中断リクエストを送信しました。"}
 
@@ -618,7 +1301,7 @@ def get_keywords():
             "complaint_keywords": complaint_keywords,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "キーワード一覧の取得に失敗しました。"))
 
 
 if __name__ == "__main__":
