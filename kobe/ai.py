@@ -21,7 +21,7 @@ load_dotenv()
 # 各種クライアントの初期化
 nl_client = language_v1.LanguageServiceClient()
 genai_client = genai.Client()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
 
 SYSTEM_PROMPT = """あなたはSNSの投稿データを分析するデータアナリストです。
 入力された投稿内容からスパムやノイズを判定し、政府・行政に対する国民の声や不満を適切に分類してください。
