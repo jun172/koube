@@ -7,15 +7,16 @@
   <title>確認メールのご案内 | 神戸市SNS分析ダッシュボード</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f4f7fa;
       --card: #ffffff;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --primary: #1a73e8;
-      --border: #d1d5db;
-      --notice-bg: #eff6ff;
-      --notice-border: #bfdbfe;
-      --notice-text: #1e40af;
+      --text: #182635;
+      --muted: #5c6f82;
+      --primary: #00A0E9;
+      --primary-soft: rgba(0, 160, 233, 0.16);
+      --border: #d7e4ef;
+      --notice-bg: #f0f9ff;
+      --notice-border: #bae6fd;
+      --notice-text: #0c4a6e;
     }
 
     *,
@@ -34,27 +35,31 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
       background-color: var(--bg);
       color: var(--text);
+      transition: background-color 0.25s ease;
     }
 
     .card {
       width: 100%;
       max-width: 440px;
       background: var(--card);
-      border: 1px solid #e5e7eb;
+      border: 1px solid var(--border);
+      border-top: 5px solid var(--primary);
       border-radius: 12px;
       padding: 32px 28px;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      transition: border-top-color 0.25s ease;
     }
 
     .badge {
       display: inline-block;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--primary);
-      background: #e8f0fe;
+      background: var(--primary-soft);
       padding: 4px 10px;
       border-radius: 999px;
       margin-bottom: 12px;
+      transition: color 0.25s ease, background-color 0.25s ease;
     }
 
     h1 {
@@ -89,8 +94,34 @@
       line-height: 1.75;
     }
 
+    .color-btn {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: background-color 0.2s ease, transform 0.1s ease;
+    }
+
+    .color-btn:active {
+      transform: scale(0.99);
+    }
+
+    .ward-info {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
     .footer-link {
       padding-top: 16px;
+      margin-top: 14px;
       border-top: 1px solid #e5e7eb;
       font-size: 13px;
       color: var(--muted);
@@ -119,11 +150,55 @@
     </div>
 
     <ol class="steps">
-      <li>  <strong>メールを見る</strong>（<code>noreply@kobe-city.bid</code> からの確認メールを確認）。</li>
+      <li><strong>メールを見る</strong>（<code>noreply@kobe-city.bid</code> からの確認メールを確認）。</li>
       <li><strong>メール内のリンクを押す</strong>と本登録が完了し、ログインできるようになります。</li>
       <li><strong>このタブを閉じる</strong>（ブラウザの「×」または <code>Cmd/Ctrl + W</code>）。</li>
     </ol>
 
+    <button type="button" id="randomWardBtn" class="color-btn">神戸9区の色をランダムに変更</button>
+    <div id="wardInfo" class="ward-info">読み込み中...</div>
   </main>
+
+  <script>
+    (function () {
+      const KOBE_WARDS = [
+        { name: "東灘区", colorName: "梅ピンク", hex: "#E87A90", rgb: "232, 122, 144" },
+        { name: "灘区", colorName: "マリーゴールド", hex: "#F39800", rgb: "243, 152, 0" },
+        { name: "中央区", colorName: "ポートタワーレッド", hex: "#D9333F", rgb: "217, 51, 63" },
+        { name: "兵庫区", colorName: "パンジーパープル", hex: "#884898", rgb: "136, 72, 152" },
+        { name: "北区", colorName: "フォレストグリーン", hex: "#2E8B57", rgb: "46, 139, 87" },
+        { name: "長田区", colorName: "鉄人ブルー", hex: "#0068B7", rgb: "0, 104, 183" },
+        { name: "須磨区", colorName: "マリンブルー", hex: "#00A0E9", rgb: "0, 160, 233" },
+        { name: "垂水区", colorName: "ターコイズ", hex: "#009E96", rgb: "0, 158, 150" },
+        { name: "西区", colorName: "若草グリーン", hex: "#8FC31F", rgb: "143, 195, 31" }
+      ];
+
+      const infoEl = document.getElementById("wardInfo");
+      const btnEl = document.getElementById("randomWardBtn");
+
+      function applyRandomWardColor() {
+        const picked = KOBE_WARDS[Math.floor(Math.random() * KOBE_WARDS.length)];
+        const root = document.documentElement;
+        root.style.setProperty("--primary", picked.hex);
+        root.style.setProperty("--primary-soft", `rgba(${picked.rgb}, 0.16)`);
+        document.body.style.backgroundColor = `rgba(${picked.rgb}, 0.16)`;
+        if (infoEl) {
+          infoEl.textContent = `${picked.name}：${picked.colorName}（${picked.hex} / RGB: ${picked.rgb}）`;
+        }
+      }
+
+      if (btnEl) {
+        btnEl.addEventListener("click", applyRandomWardColor);
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") {
+          applyRandomWardColor();
+        }
+      });
+
+      applyRandomWardColor();
+    })();
+  </script>
 </body>
 </html>

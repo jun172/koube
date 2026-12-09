@@ -6,10 +6,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ログイン - 神戸市SNS分析ダッシュボード</title>
     <style>
+        :root {
+            --bg: rgba(0, 160, 233, 0.16);
+            --card: #ffffff;
+            --text: #182635;
+            --muted: #5c6f82;
+            --primary: #00A0E9;
+            --primary-soft: rgba(0, 160, 233, 0.16);
+            --border: #d7e4ef;
+        }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f4f4f4;
-            color: #333;
+            background-color: var(--bg);
+            color: var(--text);
             display: flex;
             justify-content: center;
             align-items: center;
@@ -17,15 +26,19 @@
             margin: 0;
             padding: 16px;
             box-sizing: border-box;
+            transition: background-color 0.25s ease;
         }
         .card {
-            background: #ffffff;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-top: 5px solid var(--primary);
             padding: 40px 30px;
             border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
             width: 100%;
             max-width: 360px;
             box-sizing: border-box;
+            transition: border-top-color 0.25s ease;
         }
         .card h2 {
             font-size: 22px;
@@ -34,7 +47,7 @@
         }
         .subtitle {
             font-size: 14px;
-            color: #666;
+            color: var(--muted);
             margin: 0 0 24px;
         }
         .form-group {
@@ -44,7 +57,7 @@
             display: block;
             font-size: 13px;
             margin-bottom: 6px;
-            color: #444;
+            color: var(--text);
         }
         .input-wrapper {
             position: relative;
@@ -56,34 +69,35 @@
         input[type="text"] {
             width: 100%;
             padding: 10px 12px;
-            border: 1px solid #ddd;
+            border: 1px solid var(--border);
             border-radius: 6px;
             font-size: 14px;
             box-sizing: border-box;
             background-color: #fafafa;
             outline: none;
-            transition: border-color 0.2s;
-            color: #333;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            color: var(--text);
         }
         .password-input {
             padding-right: 48px !important;
         }
         input:focus {
-            border-color: #000;
+            border-color: var(--primary);
             background-color: #fff;
+            box-shadow: 0 0 0 3px var(--primary-soft);
         }
         .toggle-password {
             position: absolute;
             right: 8px;
             background: transparent;
             border: none;
-            color: #666;
+            color: var(--muted);
             font-size: 12px;
             cursor: pointer;
             padding: 4px 6px;
         }
         .toggle-password:hover {
-            color: #111;
+            color: var(--text);
         }
         .error-box {
             display: none;
@@ -102,7 +116,7 @@
         }
         .btn-primary {
             width: 100%;
-            background-color: #111;
+            background-color: var(--primary);
             color: #fff;
             padding: 12px;
             border: none;
@@ -110,24 +124,30 @@
             font-size: 14px;
             font-weight: bold;
             cursor: pointer;
-            transition: background-color 0.2s, opacity 0.2s;
+            transition: background-color 0.2s, opacity 0.2s, transform 0.1s;
             margin-top: 5px;
         }
-        .btn-primary:hover:not(:disabled) {
-            background-color: #333;
+        .btn-primary:active:not(:disabled) {
+            transform: scale(0.99);
         }
         .btn-primary:disabled {
             opacity: 0.6;
             cursor: not-allowed;
         }
+        .ward-status {
+            margin-top: 12px;
+            text-align: center;
+            font-size: 11.5px;
+            color: var(--muted);
+        }
         .helper-links {
-            margin-top: 16px;
+            margin-top: 14px;
             text-align: center;
             font-size: 12.5px;
-            color: #666;
+            color: var(--muted);
         }
         .helper-links a {
-            color: #1a73e8;
+            color: var(--primary);
             text-decoration: none;
             font-weight: 600;
         }
@@ -173,12 +193,14 @@
                     </button>
                 </div>
                 <div style="text-align: right; margin-top: 6px;">
-                    <a href="/reset.html" style="font-size: 12px; color: #666; text-decoration: none;">パスワードをお忘れの方はこちら</a>
+                    <a href="/reset.html" style="font-size: 12px; color: #5c6f82; text-decoration: none;">パスワードをお忘れの方はこちら</a>
                 </div>
             </div>
 
             <button type="submit" id="submitBtn" class="btn-primary">ログイン</button>
         </form>
+
+        <div id="wardStatus" class="ward-status">神戸9区カラー：読み込み中...</div>
 
         <div id="signupLinkWrap" class="helper-links">
             アカウントをお持ちでない方は <a href="/signup.html">新規アカウント登録</a>
@@ -188,11 +210,54 @@
 <script>
 const API_BASE_URL = '';
 
+const KOBE_WARDS = [
+    { name: "東灘区", colorName: "梅ピンク", hex: "#E87A90", rgb: "232, 122, 144" },
+    { name: "灘区", colorName: "マリーゴールド", hex: "#F39800", rgb: "243, 152, 0" },
+    { name: "中央区", colorName: "ポートタワーレッド", hex: "#D9333F", rgb: "217, 51, 63" },
+    { name: "兵庫区", colorName: "パンジーパープル", hex: "#884898", rgb: "136, 72, 152" },
+    { name: "北区", colorName: "フォレストグリーン", hex: "#2E8B57", rgb: "46, 139, 87" },
+    { name: "長田区", colorName: "鉄人ブルー", hex: "#0068B7", rgb: "0, 104, 183" },
+    { name: "須磨区", colorName: "マリンブルー", hex: "#00A0E9", rgb: "0, 160, 233" },
+    { name: "垂水区", colorName: "ターコイズ", hex: "#009E96", rgb: "0, 158, 150" },
+    { name: "西区", colorName: "若草グリーン", hex: "#8FC31F", rgb: "143, 195, 31" }
+];
+
+function applyRandomKobeWardColor() {
+    const picked = KOBE_WARDS[Math.floor(Math.random() * KOBE_WARDS.length)];
+    const root = document.documentElement;
+    root.style.setProperty("--primary", picked.hex);
+    root.style.setProperty("--primary-soft", `rgba(${picked.rgb}, 0.16)`);
+    document.body.style.backgroundColor = `rgba(${picked.rgb}, 0.16)`;
+
+    const statusEl = document.getElementById("wardStatus");
+    if (statusEl) {
+        statusEl.textContent = `現在の区カラー：${picked.name}（${picked.colorName} / ${picked.hex}）`;
+    }
+    return picked;
+}
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+        applyRandomKobeWardColor();
+    }
+});
+
 (function initLoginPage() {
+    applyRandomKobeWardColor();
+
     const toggleBtn = document.getElementById("togglePasswordBtn");
     const passwordInput = document.getElementById("password");
+    const submitBtn = document.getElementById("submitBtn");
+
+    if (submitBtn) {
+        submitBtn.addEventListener("click", () => {
+            applyRandomKobeWardColor();
+        });
+    }
+
     if (toggleBtn && passwordInput) {
         toggleBtn.addEventListener("click", () => {
+            applyRandomKobeWardColor();
             const isHidden = passwordInput.type === "password";
             passwordInput.type = isHidden ? "text" : "password";
             toggleBtn.textContent = isHidden ? "隠す" : "表示";
@@ -214,6 +279,17 @@ function clearLoginError() {
     box.classList.remove("show");
 }
 
+function runLoginSecurityCheck(email, password) {
+    applyRandomKobeWardColor();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return { ok: false, message: "有効なメールアドレスを入力してください。", focusId: "email" };
+    }
+    if (!password) {
+        return { ok: false, message: "パスワードを入力してください。", focusId: "password" };
+    }
+    return { ok: true };
+}
+
 async function handleLogin(event) {
     event.preventDefault();
     clearLoginError();
@@ -225,15 +301,11 @@ async function handleLogin(event) {
     const email = emailInput.value.trim();
     const password = passwordInput.value;
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        showLoginError("有効なメールアドレスを入力してください。");
-        emailInput.focus();
-        return;
-    }
-
-    if (!password) {
-        showLoginError("パスワードを入力してください。");
-        passwordInput.focus();
+    const check = runLoginSecurityCheck(email, password);
+    if (!check.ok) {
+        showLoginError(check.message);
+        const focusTarget = document.getElementById(check.focusId);
+        if (focusTarget) focusTarget.focus();
         return;
     }
 
@@ -250,6 +322,7 @@ async function handleLogin(event) {
         const result = await res.json().catch(() => ({}));
 
         if (res.ok) {
+            applyRandomKobeWardColor();
             const displayName =
                 result?.data?.user?.user_metadata?.full_name ||
                 email.split('@')[0] ||
@@ -263,6 +336,7 @@ async function handleLogin(event) {
 
             window.location.href = "/main.html";
         } else {
+            applyRandomKobeWardColor();
             const detailMsg = typeof result.detail === "string" ? result.detail : "";
             showLoginError(
                 detailMsg
@@ -271,6 +345,7 @@ async function handleLogin(event) {
             );
         }
     } catch (err) {
+        applyRandomKobeWardColor();
         console.error("ログイン通信エラー:", err);
         showLoginError("サーバーとの通信に失敗しました。");
     } finally {
