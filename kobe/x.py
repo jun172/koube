@@ -14,7 +14,7 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 X_API_BEARER_TOKEN = (os.environ.get("X_API_BEARER_TOKEN") or "").strip()
-SEARCH_ENDPOINT = "https://api.twitter.com/2/tweets/search/recent/all"
+SEARCH_ENDPOINT = "https://api.x.com/2/tweets/search/all"
 TWEET_FIELDS = "created_at,public_metrics,author_id,note_tweet"
 
 
@@ -172,7 +172,14 @@ class KobeMultiCSVAnalyzer:
 
         return saved_count
 
-    def _run_search_loop(self, query: str, target_total: int, label: str):
+    def _run_search_loop(
+        self,
+        query: str,
+        target_total: int,
+        label: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ):
         if not X_API_BEARER_TOKEN:
             print("❌ X_API_BEARER_TOKEN が空のため検索を中止しました。")
             return
@@ -187,7 +194,7 @@ class KobeMultiCSVAnalyzer:
                 break
 
             remaining = target_total - total_fetched
-            # X Recent Search API は max_results を 10〜100 にする必要がある
+            # X Search API は max_results を 10〜100 にする必要がある
             fetch_limit = max(10, min(100, remaining))
 
             params = {
@@ -195,6 +202,10 @@ class KobeMultiCSVAnalyzer:
                 "max_results": fetch_limit,
                 "tweet.fields": TWEET_FIELDS,
             }
+            if start_time:
+                params["start_time"] = start_time
+            if end_time:
+                params["end_time"] = end_time
             if next_token:
                 params["next_token"] = next_token
 
@@ -241,7 +252,13 @@ class KobeMultiCSVAnalyzer:
 
         print(f"🎉 {label} の収集処理が終了しました。合計取得数: {total_fetched}件")
 
-    def fetch_and_analyze_or_target(self, tags: Optional[List[str]] = None, target_total: int = 1000):
+    def fetch_and_analyze_or_target(
+        self,
+        tags: Optional[List[str]] = None,
+        target_total: int = 1000,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ):
         print(f"\n=== 【OR分析】目標 {target_total} 件のデータ収集を開始 ===")
 
         clean_tags = [t.strip() for t in (tags or []) if t and t.strip()]
@@ -258,9 +275,21 @@ class KobeMultiCSVAnalyzer:
             query = f"(神戸市 OR {area_query}) ({sentiment_query}) -is:retweet lang:ja"
 
         print(f"🔍 ORクエリ: {query}")
-        self._run_search_loop(query=query, target_total=target_total, label="OR分析")
+        self._run_search_loop(
+            query=query,
+            target_total=target_total,
+            label="OR分析",
+            start_time=start_time,
+            end_time=end_time,
+        )
 
-    def fetch_and_analyze_and_target(self, tags: Optional[List[str]] = None, target_total: int = 1000):
+    def fetch_and_analyze_and_target(
+        self,
+        tags: Optional[List[str]] = None,
+        target_total: int = 1000,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ):
         print(f"\n=== 【AND分析】目標 {target_total} 件の厳選データ収集を開始 ===")
 
         clean_tags = [t.strip() for t in (tags or []) if t and t.strip()]
@@ -274,17 +303,33 @@ class KobeMultiCSVAnalyzer:
             query = f'"{city}" "{station}" "{neg}" -is:retweet lang:ja'
 
         print(f"🔍 ANDクエリ: {query}")
-        self._run_search_loop(query=query, target_total=target_total, label="AND分析")
+        self._run_search_loop(
+            query=query,
+            target_total=target_total,
+            label="AND分析",
+            start_time=start_time,
+            end_time=end_time,
+        )
 
-    def run_scan_with_tags(self, tags: Optional[List[str]] = None, mode: str = "or"):
+    def run_scan_with_tags(
+        self,
+        tags: Optional[List[str]] = None,
+        mode: str = "or",
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ):
         """main.py からの呼び出しを受け付けるラッパーメソッド（1000件目標）"""
         print(f"=== 【x.py 連携】タグ収集開始 (モード: {mode.upper()}, タグ: {tags}) ===")
         if mode.lower() == "and":
-            self.fetch_and_analyze_and_target(tags=tags, target_total=1000)
+            self.fetch_and_analyze_and_target(
+                tags=tags, target_total=1000, start_time=start_time, end_time=end_time
+            )
         else:
-            self.fetch_and_analyze_or_target(tags=tags, target_total=1000)
+            self.fetch_and_analyze_or_target(
+                tags=tags, target_total=1000, start_time=start_time, end_time=end_time
+            )
 
 
 if __name__ == "__main__":
     analyzer = KobeMultiCSVAnalyzer()
-    analyzer.fetch_and_analyze_or_target(target_total=1000)
+    analyzer.fetch_and_analyze_or_target(target_total=100)
