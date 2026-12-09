@@ -13,8 +13,10 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
+            padding: 16px;
+            box-sizing: border-box;
         }
         .card {
             background: #ffffff;
@@ -27,13 +29,13 @@
         }
         .card h2 {
             font-size: 22px;
-            margin-bottom: 8px;
+            margin: 0 0 8px;
             font-weight: bold;
         }
         .subtitle {
             font-size: 14px;
             color: #666;
-            margin-bottom: 24px;
+            margin: 0 0 24px;
         }
         .form-group {
             margin-bottom: 20px;
@@ -44,8 +46,14 @@
             margin-bottom: 6px;
             color: #444;
         }
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
         input[type="email"],
-        input[type="password"] {
+        input[type="password"],
+        input[type="text"] {
             width: 100%;
             padding: 10px 12px;
             border: 1px solid #ddd;
@@ -55,9 +63,42 @@
             background-color: #fafafa;
             outline: none;
             transition: border-color 0.2s;
+            color: #333;
+        }
+        .password-input {
+            padding-right: 48px !important;
         }
         input:focus {
             border-color: #000;
+            background-color: #fff;
+        }
+        .toggle-password {
+            position: absolute;
+            right: 8px;
+            background: transparent;
+            border: none;
+            color: #666;
+            font-size: 12px;
+            cursor: pointer;
+            padding: 4px 6px;
+        }
+        .toggle-password:hover {
+            color: #111;
+        }
+        .error-box {
+            display: none;
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+            font-size: 13px;
+            line-height: 1.5;
+            padding: 10px 12px;
+            border-radius: 6px;
+            margin-bottom: 18px;
+            word-break: break-word;
+        }
+        .error-box.show {
+            display: block;
         }
         .btn-primary {
             width: 100%;
@@ -69,11 +110,29 @@
             font-size: 14px;
             font-weight: bold;
             cursor: pointer;
-            transition: background-color 0.2s;
+            transition: background-color 0.2s, opacity 0.2s;
             margin-top: 5px;
         }
-        .btn-primary:hover {
+        .btn-primary:hover:not(:disabled) {
             background-color: #333;
+        }
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        .helper-links {
+            margin-top: 16px;
+            text-align: center;
+            font-size: 12.5px;
+            color: #666;
+        }
+        .helper-links a {
+            color: #1a73e8;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .helper-links a:hover {
+            text-decoration: underline;
         }
     </style>
 </head>
@@ -82,31 +141,104 @@
         <h2>ログイン</h2>
         <p class="subtitle">必要事項を入力してください</p>
 
-        <form onsubmit="handleLogin(event)">
+        <div id="errorBox" class="error-box" role="alert" aria-live="polite"></div>
+
+        <form id="loginForm" onsubmit="handleLogin(event)" novalidate>
             <div class="form-group">
-                <label>メールアドレス</label>
-                <input type="email" id="email" placeholder="example@email.com" required>
+                <label for="email">メールアドレス</label>
+                <input
+                    type="email"
+                    id="email"
+                    maxlength="254"
+                    autocomplete="email"
+                    placeholder="example@email.com"
+                    required
+                >
             </div>
 
             <div class="form-group">
-                <label>パスワード</label>
-                <input type="password" id="password" placeholder="••••••" required>
+                <label for="password">パスワード</label>
+                <div class="input-wrapper">
+                    <input
+                        type="password"
+                        id="password"
+                        class="password-input"
+                        maxlength="256"
+                        autocomplete="current-password"
+                        placeholder="••••••"
+                        required
+                    >
+                    <button type="button" id="togglePasswordBtn" class="toggle-password" aria-label="パスワードを表示">
+                        表示
+                    </button>
+                </div>
                 <div style="text-align: right; margin-top: 6px;">
                     <a href="/reset.html" style="font-size: 12px; color: #666; text-decoration: none;">パスワードをお忘れの方はこちら</a>
                 </div>
             </div>
 
-            <button type="submit" class="btn-primary">ログイン</button>
+            <button type="submit" id="submitBtn" class="btn-primary">ログイン</button>
         </form>
+
+        <div id="signupLinkWrap" class="helper-links">
+            アカウントをお持ちでない方は <a href="/signup.html">新規アカウント登録</a>
+        </div>
     </div>
 
 <script>
 const API_BASE_URL = '';
 
+(function initLoginPage() {
+    const toggleBtn = document.getElementById("togglePasswordBtn");
+    const passwordInput = document.getElementById("password");
+    if (toggleBtn && passwordInput) {
+        toggleBtn.addEventListener("click", () => {
+            const isHidden = passwordInput.type === "password";
+            passwordInput.type = isHidden ? "text" : "password";
+            toggleBtn.textContent = isHidden ? "隠す" : "表示";
+        });
+    }
+})();
+
+function showLoginError(message) {
+    const box = document.getElementById("errorBox");
+    if (!box) return;
+    box.textContent = message;
+    box.classList.add("show");
+}
+
+function clearLoginError() {
+    const box = document.getElementById("errorBox");
+    if (!box) return;
+    box.textContent = "";
+    box.classList.remove("show");
+}
+
 async function handleLogin(event) {
     event.preventDefault();
-    const email = document.getElementById("email").value.trim();
-    const password = document.getElementById("password").value;
+    clearLoginError();
+
+    const emailInput = document.getElementById("email");
+    const passwordInput = document.getElementById("password");
+    const submitBtn = document.getElementById("submitBtn");
+
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showLoginError("有効なメールアドレスを入力してください。");
+        emailInput.focus();
+        return;
+    }
+
+    if (!password) {
+        showLoginError("パスワードを入力してください。");
+        passwordInput.focus();
+        return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "ログイン中...";
 
     try {
         const res = await fetch(`${API_BASE_URL}/api/login`, {
@@ -115,7 +247,7 @@ async function handleLogin(event) {
             body: JSON.stringify({ name: email.split('@')[0], email, password })
         });
 
-        const result = await res.json();
+        const result = await res.json().catch(() => ({}));
 
         if (res.ok) {
             const displayName =
@@ -131,11 +263,19 @@ async function handleLogin(event) {
 
             window.location.href = "/main.html";
         } else {
-            alert("ログインに失敗しました: " + (result.detail || "メールアドレスまたはパスワードを確認してください"));
+            const detailMsg = typeof result.detail === "string" ? result.detail : "";
+            showLoginError(
+                detailMsg
+                    ? `ログインに失敗しました: ${detailMsg}`
+                    : "ログインに失敗しました。メールアドレスまたはパスワードを確認してください。"
+            );
         }
     } catch (err) {
         console.error("ログイン通信エラー:", err);
-        alert("サーバーとの通信に失敗しました。");
+        showLoginError("サーバーとの通信に失敗しました。");
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "ログイン";
     }
 }
 </script>

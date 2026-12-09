@@ -602,7 +602,8 @@ RESEND_FROM = os.environ.get(
     "RESEND_FROM_EMAIL",
     "神戸市SNS分析ダッシュボード <info@kobe-city.bid>",
 )
-
+# 新規アカウント登録画面を公開するかどうか（本番・公開環境は "false" 推奨）
+ENABLE_SIGNUP_PAGE = os.environ.get("ENABLE_SIGNUP_PAGE", "false").lower() == "true"
 
 def safe_error_detail(exc: Exception, fallback_message: str) -> str:
     """内部例外詳細やスタックトレースを外部へ漏らさないためのヘルパー"""
@@ -767,6 +768,8 @@ ALLOWED_STATIC_HTML = {
     "reset.html",
     "main.html",
     "reset2.html",
+    "signup.html",
+    "delete.html",
 }
 
 
@@ -1060,6 +1063,20 @@ def serve_app_history_dashboard(history_id: str):
 def serve_reset2():
     return serve_static_html("reset2.html")
 
+@app.get("/signup.html", include_in_schema=False)
+def serve_signup():
+    return serve_static_html("signup.html")
+
+@app.get("/delete.html")
+async def delete_page():
+    for candidate in [
+        BASE_DIR / "delete.html",
+        BASE_DIR / "templates" / "delete.html",
+        BASE_DIR / "static" / "delete.html",
+    ]:
+        if candidate.is_file():
+            return FileResponse(candidate)
+    raise HTTPException(status_code=404, detail="delete.html not found")
 
 # --- キーワード検索 & Web表示用API ---
 @app.get("/api/search")
