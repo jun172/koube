@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent
 X_API_BEARER_TOKEN = (os.environ.get("X_API_BEARER_TOKEN") or "").strip()
 SEARCH_ENDPOINT = "https://api.x.com/2/tweets/search/all"
 TWEET_FIELDS = "created_at,public_metrics,author_id,note_tweet"
+MAX_COLLECT_LIMIT = 100
 
 
 class KobeMultiCSVAnalyzer:
@@ -50,6 +51,13 @@ class KobeMultiCSVAnalyzer:
         print(f"  - 行政区: {len(self.cities)}件 / 町名: {len(self.towns)}件 / 駅名: {len(self.stations)}件")
         print(f"  - ネガティブ: {len(self.negative_keywords)}件 / マスター: {len(self.master_keywords)}件")
         print(f"  - ライフ関連: {len(self.life_keywords)}件 / 若者向け: {len(self.youth_keywords)}件")
+
+    def _clamp_target_total(self, target_total: int) -> int:
+        try:
+            val = int(target_total)
+        except (ValueError, TypeError):
+            val = MAX_COLLECT_LIMIT
+        return max(1, min(val, MAX_COLLECT_LIMIT))
 
     def _resolve_csv_path(self, filename: str) -> Path:
         p = Path(filename)
@@ -185,17 +193,18 @@ class KobeMultiCSVAnalyzer:
             return
 
         reset_stop_x()
+        safe_total = self._clamp_target_total(target_total)
         total_fetched = 0
         next_token: Optional[str] = None
 
-        while total_fetched < target_total:
+        while total_fetched < safe_total:
             if is_x_stop_requested():
                 print(f"🛑 停止リクエストを検知したため、{label} の収集を中断しました。")
                 break
 
-            remaining = target_total - total_fetched
+            remaining = safe_total - total_fetched
             # X Search API は max_results を 10〜100 にする必要がある
-            fetch_limit = max(10, min(100, remaining))
+            fetch_limit = max(10, min(MAX_COLLECT_LIMIT, remaining))
 
             params = {
                 "query": query,
@@ -255,11 +264,12 @@ class KobeMultiCSVAnalyzer:
     def fetch_and_analyze_or_target(
         self,
         tags: Optional[List[str]] = None,
-        target_total: int = 1000,
+        target_total: int = MAX_COLLECT_LIMIT,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
     ):
-        print(f"\n=== 【OR分析】目標 {target_total} 件のデータ収集を開始 ===")
+        safe_total = self._clamp_target_total(target_total)
+        print(f"\n=== 【OR分析】目標 {safe_total} 件のデータ収集を開始 ===")
 
         clean_tags = [t.strip() for t in (tags or []) if t and t.strip()]
         if clean_tags:
@@ -277,7 +287,7 @@ class KobeMultiCSVAnalyzer:
         print(f"🔍 ORクエリ: {query}")
         self._run_search_loop(
             query=query,
-            target_total=target_total,
+            target_total=safe_total,
             label="OR分析",
             start_time=start_time,
             end_time=end_time,
@@ -286,11 +296,12 @@ class KobeMultiCSVAnalyzer:
     def fetch_and_analyze_and_target(
         self,
         tags: Optional[List[str]] = None,
-        target_total: int = 1000,
+        target_total: int = MAX_COLLECT_LIMIT,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
     ):
-        print(f"\n=== 【AND分析】目標 {target_total} 件の厳選データ収集を開始 ===")
+        safe_total = self._clamp_target_total(target_total)
+        print(f"\n=== 【AND分析】目標 {safe_total} 件の厳選データ収集を開始 ===")
 
         clean_tags = [t.strip() for t in (tags or []) if t and t.strip()]
         if clean_tags:
@@ -305,7 +316,7 @@ class KobeMultiCSVAnalyzer:
         print(f"🔍 ANDクエリ: {query}")
         self._run_search_loop(
             query=query,
-            target_total=target_total,
+            target_total=safe_total,
             label="AND分析",
             start_time=start_time,
             end_time=end_time,
@@ -315,21 +326,23 @@ class KobeMultiCSVAnalyzer:
         self,
         tags: Optional[List[str]] = None,
         mode: str = "or",
+        target_total: int = MAX_COLLECT_LIMIT,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
     ):
-        """main.py からの呼び出しを受け付けるラッパーメソッド（1000件目標）"""
-        print(f"=== 【x.py 連携】タグ収集開始 (モード: {mode.upper()}, タグ: {tags}) ===")
+        """main.py からの呼び出しを受け付けるラッパーメソッド（最大100件上限）"""
+        safe_total = self._clamp_target_total(target_total)
+        print(f"=== 【x.py 連携】タグ収集開始 (モード: {mode.upper()}, 上限: {safe_total}件, タグ: {tags}) ===")
         if mode.lower() == "and":
             self.fetch_and_analyze_and_target(
-                tags=tags, target_total=1000, start_time=start_time, end_time=end_time
+                tags=tags, target_total=safe_total, start_time=start_time, end_time=end_time
             )
         else:
             self.fetch_and_analyze_or_target(
-                tags=tags, target_total=1000, start_time=start_time, end_time=end_time
+                tags=tags, target_total=safe_total, start_time=start_time, end_time=end_time
             )
 
 
 if __name__ == "__main__":
     analyzer = KobeMultiCSVAnalyzer()
-    analyzer.fetch_and_analyze_or_target(target_total=100)
+    analyzer.fetch_and_analyze_or_target(target_total=MAX_COLLECT_LIMIT)

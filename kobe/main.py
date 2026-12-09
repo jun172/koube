@@ -23,7 +23,7 @@ from supabase import Client
 from ai import IntegratedAnalysisEngine
 from database import get_supabase_admin_client, get_supabase_client
 from stop_flag import request_stop_ai, request_stop_x
-from x import KobeMultiCSVAnalyzer
+from x import *
 
 try:
     import redis  # type: ignore
@@ -605,6 +605,7 @@ RESEND_FROM = os.environ.get(
 # 新規アカウント登録画面を公開するかどうか（本番・公開環境は "false" 推奨）
 ENABLE_SIGNUP_PAGE = os.environ.get("ENABLE_SIGNUP_PAGE", "false").lower() == "true"
 
+
 def safe_error_detail(exc: Exception, fallback_message: str) -> str:
     """内部例外詳細やスタックトレースを外部へ漏らさないためのヘルパー"""
     if EXPOSE_ERROR_DETAILS:
@@ -714,6 +715,7 @@ class PasswordResetRequestSchema(StrictBaseModel):
 class CollectionRequest(StrictBaseModel):
     tags: List[str] = Field(default_factory=list, max_length=20)
     mode: Literal["or", "and"] = "or"
+    target_total: int = Field(default=100, ge=1, le=100)
 
     @field_validator("tags")
     @classmethod
@@ -919,11 +921,12 @@ async def trigger_collection(
 ):
     tags = req.tags if req and req.tags else ["神戸", "三宮", "道路", "不満"]
     mode = req.mode if req and req.mode else "or"
+    target_total = max(1, min(int(req.target_total), 100)) if req else 100
 
     def run_pipeline():
-        print(f"=== 【x.py 連携】タグ収集開始 (モード: {mode.upper()}, タグ: {tags}) ===")
+        print(f"=== 【x.py 連携】タグ収集開始 (モード: {mode.upper()}, 上限: {target_total}件, タグ: {tags}) ===")
         try:
-            x_client.run_scan_with_tags(tags=tags, mode=mode)
+            x_client.run_scan_with_tags(tags=tags, mode=mode, target_total=target_total)
         except Exception as e:
             print(f"💥 X収集パイプライン実行エラー: {e}")
 
@@ -936,9 +939,10 @@ async def trigger_collection(
 
     background_tasks.add_task(run_pipeline)
     return {
-        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集とAI分析を開始しました。",
+        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集（最大{target_total}件）とAI分析を開始しました。",
         "tags": tags,
         "mode": mode,
+        "target_total": target_total,
     }
 
 
@@ -1063,9 +1067,11 @@ def serve_app_history_dashboard(history_id: str):
 def serve_reset2():
     return serve_static_html("reset2.html")
 
+
 @app.get("/signup.html", include_in_schema=False)
 def serve_signup():
     return serve_static_html("signup.html")
+
 
 @app.get("/delete.html")
 async def delete_page():
@@ -1077,6 +1083,7 @@ async def delete_page():
         if candidate.is_file():
             return FileResponse(candidate)
     raise HTTPException(status_code=404, detail="delete.html not found")
+
 
 # --- キーワード検索 & Web表示用API ---
 @app.get("/api/search")

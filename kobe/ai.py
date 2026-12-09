@@ -1,7 +1,7 @@
 import os
 import json
 from datetime import datetime, timezone
-from typing import Dict, Any, List, Set
+from typing import Dict, Any, Set
 from dotenv import load_dotenv
 from google.cloud import language_v1
 from google import genai
@@ -24,7 +24,8 @@ genai_client = genai.Client()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 SYSTEM_PROMPT = """あなたはSNSの投稿データを分析するデータアナリストです。
-入力された投稿内容からスパムやノイズを判定し、政府・行政に対する国民の声や不満を適切に分類してください。
+入力された投稿内容からスパムやノイズを判定し、行政・社会課題に関する投稿を適切に分類してください。
+出力トークン節約のため、入力テキスト本文（text）は出力に含めないでください。
 
 # 1. フィルタリング基準（is_valid の判定）
 以下のいずれかに該当する場合は is_valid: false としてください。
@@ -46,7 +47,6 @@ SYSTEM_PROMPT = """あなたはSNSの投稿データを分析するデータア�
 [
   {
     "id": "ポストのID",
-    "text": "入力テキスト内容",
     "is_valid": true,
     "category": "選択したカテゴリ名（is_validがfalseの場合はnull）"
   }
@@ -94,7 +94,7 @@ class IntegratedAnalysisEngine:
         return analyzed_ids
 
     def analyze_and_classify_posts(self, limit: int = 50):
-        """Supabaseから未分析投稿を取得し、Google Cloud NL API + Gemini API + MLスコアリングを実行する"""
+        """Supabaseから未分析投稿を取得し、Gemini API + Google Cloud NL API + MLスコアリングを実行する"""
         try:
             reset_stop_ai()
 
@@ -138,7 +138,7 @@ class IntegratedAnalysisEngine:
                 }
                 for post in posts
             ]
-            input_text_json = json.dumps(input_data, ensure_ascii=False, indent=2)
+            input_text_json = json.dumps(input_data, ensure_ascii=False, separators=(",", ":"))
 
             response_gemini = genai_client.models.generate_content(
                 model=GEMINI_MODEL,
@@ -151,7 +151,12 @@ class IntegratedAnalysisEngine:
             )
 
             response_text = response_gemini.text if response_gemini.text else "[]"
-            gemini_results = json.loads(response_text)
+            try:
+                gemini_results = json.loads(response_text)
+            except json.JSONDecodeError:
+                print("⚠️ JSONパースに失敗したため空リストとして扱います。")
+                gemini_results = []
+
             if not isinstance(gemini_results, list):
                 gemini_results = []
 
@@ -230,7 +235,7 @@ class IntegratedAnalysisEngine:
 
                 now_iso = datetime.now(timezone.utc).isoformat()
 
-                # --- 4. Supabase への結果保存 ---
+                # --- Supabase への結果保存 ---
                 analysis_data = {
                     "sns_post_id": post_id,
                     "is_valid_issue": True,
