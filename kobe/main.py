@@ -930,16 +930,16 @@ async def trigger_collection(
         except Exception as e:
             print(f"💥 X収集パイプライン実行エラー: {e}")
 
-        print("=== 【ai.py 連携】収集完了後のAI分析を自動開始 ===")
+        print("=== 【ai.py 連携】収集完了後のAI分析を自動開始（未分析全件対象） ===")
         try:
             ai_engine = IntegratedAnalysisEngine()
-            ai_engine.analyze_and_classify_posts(limit=50)
+            ai_engine.analyze_and_classify_posts(limit=None)
         except Exception as e:
             print(f"💥 AI分析パイプライン実行エラー: {e}")
 
     background_tasks.add_task(run_pipeline)
     return {
-        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集（最大{target_total}件）とAI分析を開始しました。",
+        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集（最大{target_total}件）とAI分析（全件）を開始しました。",
         "tags": tags,
         "mode": mode,
         "target_total": target_total,
@@ -1011,7 +1011,7 @@ def get_complaint_analyses():
                 "id, is_valid_issue, post_type, sentiment_score, priority_score, analyzed_at, "
                 "sns_posts(id, platform, post_text, likes_count, collected_at)"
             )
-            .eq("post_type", "complaint")
+            .eq("post_type", "policy_complaint")
             .order("priority_score", desc=True)
             .execute()
         )
@@ -1245,16 +1245,18 @@ def get_posts():
 
 
 @app.post("/api/run-ai-analysis")
-def run_ai_analysis_for_all_posts(
-    background_tasks: BackgroundTasks,
-    _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
+def run_ai_analysis(
+    limit: Optional[int] = None,
+    batch_size: int = 50,
+    force_reanalyze: bool = True,
 ):
-    def task():
-        ai_engine = IntegratedAnalysisEngine()
-        ai_engine.analyze_and_classify_posts(limit=50)
-
-    background_tasks.add_task(task)
-    return {"message": "AI一括解析処理をバックグラウンドで開始しました。"}
+    engine = IntegratedAnalysisEngine()
+    engine.analyze_and_classify_posts(
+        limit=limit,
+        batch_size=batch_size,
+        force_reanalyze=force_reanalyze,
+    )
+    return {"status": "started"}
 
 
 @app.get("/api/history/{history_id}")
