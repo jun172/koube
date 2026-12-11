@@ -73,38 +73,12 @@
             align-items: center;
             flex-wrap: wrap;
             gap: 8px;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
         .interactive-gauge-heading {
             font-size: 14px;
             font-weight: 700;
             color: #202124 !important;
-        }
-        .zone-preset-btns {
-            display: flex;
-            gap: 6px;
-            flex-wrap: wrap;
-        }
-        .preset-btn {
-            background: #ffffff;
-            color: #1a73e8 !important;
-            border: 1px solid #1a73e8;
-            border-radius: 6px;
-            padding: 4px 9px;
-            font-size: 11px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: background 0.15s, color 0.15s;
-        }
-        .preset-btn:hover {
-            background: #e8f0fe;
-        }
-        .preset-btn.secondary {
-            color: #5f6368 !important;
-            border-color: #dadce0;
-        }
-        .preset-btn.secondary:hover {
-            background: #f1f3f4;
         }
         .slider-grid {
             display: grid;
@@ -129,33 +103,143 @@
             font-weight: 700;
             color: #1a73e8 !important;
         }
+        .slider-value.neg-val {
+            color: #d93025 !important;
+        }
         .range-slider {
             width: 100%;
             accent-color: #1a73e8;
             cursor: pointer;
             margin: 0;
         }
+        .gauge-scale-header {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin: 6px 0 8px;
+        }
+        .gauge-scale-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 6px 8px;
+            border-radius: 6px;
+            text-align: center;
+            background: #ffffff;
+            border: 1px solid #dadce0;
+            white-space: nowrap;
+        }
+        .gauge-scale-neg { color: #d93025 !important; border-color: #fad2cf !important; background: #fce8e6 !important; }
+        .gauge-scale-zone { color: #b91c1c !important; border-color: #fca5a5 !important; background: #fef2f2 !important; }
+        .gauge-scale-mid { color: #3c4043 !important; border-color: #dadce0 !important; background: #f1f3f4 !important; }
+        .gauge-scale-pos { color: #137333 !important; border-color: #ceead6 !important; background: #e6f4ea !important; }
+
+        .gauge-scale-btn {
+            cursor: pointer;
+            font-family: inherit;
+            transition: transform 0.1s, box-shadow 0.15s, background-color 0.15s, border-color 0.15s, color 0.15s;
+        }
+        .gauge-scale-btn:active {
+            transform: scale(0.98);
+        }
+        .gauge-scale-neg.gauge-scale-btn:hover {
+            background: #fad2cf !important;
+            border-color: #d93025 !important;
+        }
+        .gauge-scale-neg.gauge-scale-btn.active-scale {
+            background: #d93025 !important;
+            border-color: #991b1b !important;
+            color: #ffffff !important;
+            box-shadow: 0 1px 4px rgba(217, 48, 37, 0.35);
+        }
+        .gauge-scale-zone-btn:hover {
+            background: #fee2e2 !important;
+            border-color: #d93025 !important;
+        }
+        .gauge-scale-zone-btn.active-zone,
+        .gauge-scale-zone-btn.active-scale {
+            background: #d93025 !important;
+            border-color: #991b1b !important;
+            color: #ffffff !important;
+            box-shadow: 0 1px 4px rgba(217, 48, 37, 0.35);
+        }
+        .gauge-scale-mid.gauge-scale-btn:hover {
+            background: #e8eaed !important;
+            border-color: #5f6368 !important;
+        }
+        .gauge-scale-mid.gauge-scale-btn.active-scale {
+            background: #3c4043 !important;
+            border-color: #202124 !important;
+            color: #ffffff !important;
+            box-shadow: 0 1px 4px rgba(32, 33, 36, 0.28);
+        }
+        .gauge-scale-pos.gauge-scale-btn:hover {
+            background: #ceead6 !important;
+            border-color: #137333 !important;
+        }
+        .gauge-scale-pos.gauge-scale-btn.active-scale {
+            background: #137333 !important;
+            border-color: #0d652d !important;
+            color: #ffffff !important;
+            box-shadow: 0 1px 4px rgba(19, 115, 51, 0.32);
+        }
+
         .band-preview-bar {
             position: relative;
-            height: 12px;
+            height: 18px;
             border-radius: 999px;
-            background: #e8eaed;
-            overflow: hidden;
-            margin: 6px 0 10px;
+            background: linear-gradient(90deg, #fad2cf 0%, #fce8e6 42.5%, #e8eaed 50%, #e6f4ea 100%);
+            overflow: visible;
+            margin: 6px 0 12px;
             border: 1px solid #dadce0;
+        }
+        .band-preview-zero {
+            position: absolute;
+            top: -3px;
+            bottom: -3px;
+            left: 50%;
+            width: 2px;
+            background: #5f6368;
+            transform: translateX(-50%);
+            z-index: 2;
+        }
+        .band-preview-constructive-hint {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 25%;
+            width: 10%;
+            border-left: 1.5px dashed #d93025;
+            border-right: 1.5px dashed #d93025;
+            background: rgba(217, 48, 37, 0.14);
+            pointer-events: none;
+            z-index: 1;
         }
         .band-preview-active {
             position: absolute;
-            top: 0;
-            height: 100%;
-            background: linear-gradient(90deg, #f9ab00, #1a73e8);
+            top: -1px;
+            bottom: -1px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #d93025, #e57373);
+            border: 1.5px solid #991b1b;
+            box-shadow: 0 1px 4px rgba(217, 48, 37, 0.35);
             transition: left 0.12s ease, width 0.12s ease;
+            z-index: 3;
+        }
+        .band-preview-active.pos-mode {
+            background: linear-gradient(90deg, #34a853, #137333);
+            border-color: #0d652d;
+            box-shadow: 0 1px 4px rgba(19, 115, 51, 0.3);
+        }
+        .band-preview-active.mixed-mode {
+            background: linear-gradient(90deg, #d93025 0%, #f9ab00 50%, #1e88e5 100%);
+            border-color: #3c4043;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
         }
         .observation-stats {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
-            margin-bottom: 10px;
+            margin-bottom: 4px;
         }
         .obs-chip {
             background: #ffffff;
@@ -164,220 +248,207 @@
             padding: 5px 10px;
             font-size: 12px;
         }
-        .obs-keywords {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 6px;
-            font-size: 12px;
-        }
-        .obs-kw-pill {
-            background: #e8f0fe;
-            color: #1967d2 !important;
-            border: 1px solid #c2d7fa;
-            border-radius: 999px;
-            padding: 2px 8px;
-            font-size: 11px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-        .obs-kw-pill:hover {
-            background: #d2e3fc;
-        }
 
+        /* 投稿カード（すっきり見やすく整理） */
         .post-item {
-            padding: 16px 0;
-            margin-bottom: 16px;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-            transition: opacity 0.2s ease;
-        }
-        .post-item:last-child {
-            border-bottom: none;
-        }
-        .post-header { display: flex; flex-direction: column; cursor: pointer; }
-
-        .post-summary { font-weight: bold; color: #1a73e8; font-size: 15px; margin-bottom: 8px; }
-        .post-original {
-            font-size: 14px;
-            color: #202124;
-            margin-bottom: 8px;
-            line-height: 1.6;
-            padding: 12px 14px;
-            background: #f8f9fa;
-            border-radius: 8px;
-            border-left: 4px solid #1a73e8;
-            word-break: break-word;
-            white-space: pre-wrap;
-        }
-
-        /* サイレントマジョリティ／建設的不満ゾーン ゲージバー */
-        .sentiment-gauge-box {
-            margin: 8px 0 10px;
-            padding: 12px 14px 10px;
+            padding: 14px 16px;
+            margin-bottom: 12px;
             background: #ffffff;
             border: 1px solid #e0e3e7;
             border-radius: 10px;
-            cursor: default;
+            transition: border-color 0.15s ease;
         }
-        .gauge-header {
+        .post-item:hover {
+            border-color: #c2d7fa;
+        }
+        .post-item:last-child {
+            margin-bottom: 0;
+        }
+        .post-header {
             display: flex;
+            flex-direction: column;
+            cursor: pointer;
+            gap: 7px;
+        }
+        .post-top-row {
+            display: flex;
+            align-items: flex-start;
             justify-content: space-between;
-            align-items: center;
-            margin-bottom: 6px;
-            flex-wrap: wrap;
-            gap: 6px;
+            gap: 10px;
         }
-        .gauge-title {
-            font-size: 11px;
+        .post-summary {
             font-weight: 700;
-            color: #5f6368 !important;
+            color: #1a73e8;
+            font-size: 14.5px;
+            line-height: 1.45;
+            flex: 1;
         }
-        .gauge-status-badge {
+        .post-score-pill {
             font-size: 11px;
             font-weight: 700;
             padding: 2px 8px;
             border-radius: 999px;
-        }
-        .gauge-status-badge.in-zone {
-            background: #fef7e0;
-            color: #b06000 !important;
-            border: 1px solid #f9ab00;
-        }
-        .gauge-status-badge.out-zone {
-            background: #f1f3f4;
-            color: #5f6368 !important;
             border: 1px solid #dadce0;
+            background: #f8f9fa;
+            color: #3c4043 !important;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
-        .gauge-polarity-labels {
-            position: relative;
-            height: 16px;
-            font-size: 10px;
-            font-weight: 700;
-            margin-bottom: 4px;
+        .post-score-pill.pos {
+            background: #e6f4ea;
+            border-color: #ceead6;
+            color: #137333 !important;
         }
-        .gauge-polarity-labels .lbl-neg {
-            position: absolute;
-            left: 16%;
-            transform: translateX(-50%);
-            color: #d93025 !important;
+        .post-score-pill.neg {
+            background: #fce8e6;
+            border-color: #fad2cf;
+            color: #c5221f !important;
         }
-        .gauge-polarity-labels .lbl-neu {
-            position: absolute;
-            left: 50%;
-            transform: translateX(-50%);
-            color: #5f6368 !important;
+        .post-score-pill.zone {
+            background: #fef7e0;
+            border-color: #fdd663;
+            color: #b06000 !important;
         }
-        .gauge-polarity-labels .lbl-pos {
-            position: absolute;
-            left: 78%;
-            transform: translateX(-50%);
-            color: #188038 !important;
+        .post-original {
+            font-size: 13.5px;
+            color: #202124;
+            line-height: 1.65;
+            padding: 10px 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 3px solid #1a73e8;
+            word-break: break-word;
+            white-space: pre-wrap;
         }
-        .gauge-track-wrapper {
-            position: relative;
-            padding: 6px 0;
+        .post-csv-match {
+            font-size: 11.5px;
+            line-height: 1.5;
+            padding: 6px 10px;
+            background: #f1f5f9;
+            border-radius: 6px;
+            border-left: 3px solid #0f766e;
+            color: #1e293b !important;
         }
-        .gauge-track {
-            position: relative;
-            height: 12px;
-            border-radius: 999px;
+        .post-csv-match strong {
+            color: #0f766e !important;
+        }
+        .post-mini-meter {
             display: flex;
-            overflow: visible;
+            flex-direction: column;
+            gap: 3px;
+            padding: 8px 10px;
+            background: #ffffff;
+            border: 1px solid #e0e3e7;
+            border-radius: 8px;
+        }
+        .post-gauge-top-labels {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 0 2px;
+        }
+        .post-gauge-lbl-neg { color: #d93025 !important; }
+        .post-gauge-lbl-mid { color: #5f6368 !important; }
+        .post-gauge-lbl-pos { color: #2e7d32 !important; }
+        .post-mini-track {
+            position: relative;
+            width: 100%;
+            height: 12px;
+            border-radius: 2px;
             background: #dadce0;
+            overflow: visible;
+            display: flex;
         }
-        .gauge-seg-strong-neg {
-            width: 15%;
+        .post-seg-neg {
+            width: 42.5%;
             height: 100%;
-            background: #e06666;
-            border-radius: 999px 0 0 999px;
+            background: #e53935;
         }
-        .gauge-seg-silent-zone {
-            width: 27.5%;
-            height: 14px;
-            margin-top: -1px;
-            background: #ffd966;
-            border: 1.5px solid #b45f06;
-            border-radius: 4px;
-            box-sizing: border-box;
-            z-index: 2;
-        }
-        .gauge-seg-neutral-left {
+        .post-seg-mid {
             width: 7.5%;
             height: 100%;
-            background: #b7b7b7;
+            background: #9aa0a6;
         }
-        .gauge-seg-neutral-right {
+        .post-seg-pos {
+            width: 50%;
+            height: 100%;
+            background: #43a047;
+        }
+        .post-mini-zone {
+            position: absolute;
+            top: -2px;
+            bottom: -2px;
+            left: 25%;
             width: 10%;
-            height: 100%;
-            background: #b7b7b7;
+            background: #fbc02d;
+            border: 1.5px solid #f57f17;
+            border-radius: 2px;
+            z-index: 2;
         }
-        .gauge-seg-pos {
-            width: 40%;
-            height: 100%;
-            background: #57bb8a;
-            border-radius: 0 999px 999px 0;
-        }
-        .gauge-marker {
+        .post-mini-dot {
             position: absolute;
             top: 50%;
             transform: translate(-50%, -50%);
-            width: 14px;
-            height: 14px;
+            width: 12px;
+            height: 12px;
             border-radius: 50%;
             background: #1a73e8;
             border: 2px solid #ffffff;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-            z-index: 4;
+            box-shadow: 0 0 0 1.5px #1a73e8;
+            z-index: 3;
         }
-        .gauge-marker-tag {
-            position: absolute;
-            top: -18px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: #1a73e8;
-            color: #ffffff !important;
-            font-size: 10px;
-            font-weight: bold;
-            padding: 1px 5px;
-            border-radius: 4px;
-            white-space: nowrap;
-        }
-        .gauge-ticks {
+        .post-gauge-ticks {
             position: relative;
-            height: 15px;
+            height: 14px;
             font-size: 10px;
-            color: #5f6368 !important;
-            margin-top: 2px;
+            font-weight: 700;
+            color: #3c4043 !important;
         }
-        .gauge-ticks span {
+        .post-tick-item {
             position: absolute;
+            top: 0;
             transform: translateX(-50%);
-            color: #5f6368 !important;
+            white-space: nowrap;
+            color: #3c4043 !important;
         }
-        .gauge-zone-caption {
-            margin-top: 4px;
+        .post-gauge-zone-note {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 6px;
+            gap: 8px;
+            margin-top: 2px;
+            font-size: 11px;
         }
-        .gauge-zone-pill {
+        .post-zone-box {
             display: inline-block;
-            background: #fff2cc;
-            border: 1px solid #d6b656;
-            color: #7f6000 !important;
-            font-size: 11px;
+            background: #fff8e1;
+            border: 1px solid #f57f17;
+            color: #5f4300 !important;
             font-weight: 700;
-            padding: 2px 10px;
-            border-radius: 6px;
+            font-size: 10.5px;
+            padding: 1px 7px;
+            border-radius: 4px;
         }
-        .gauge-zone-note {
+        .post-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        .post-tag-chip {
+            background: #e8f0fe;
+            color: #1967d2 !important;
+            padding: 2px 7px;
+            border-radius: 4px;
             font-size: 11px;
-            color: #5f6368 !important;
+            cursor: pointer;
+            border: 1px solid #d2e3fc;
         }
-
-        .post-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: #1a73e8; flex-wrap: wrap; gap: 6px; }
+        .post-tag-chip:hover {
+            background: #d2e3fc;
+        }
+        .post-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; font-size: 12px; color: #1a73e8; flex-wrap: wrap; gap: 6px; }
         .like-badge { background: rgba(26, 115, 232, 0.1); padding: 3px 8px; border-radius: 12px; color: #1a73e8; font-weight: 500; }
         .date-badge { color: #5f6368 !important; font-size: 11px; font-weight: 500; }
 
@@ -403,12 +474,12 @@
         .search-icon-button:hover { background: #bdc1c6; }
 
         .tree-container {
-            margin-top: 15px;
-            padding: 15px;
+            margin-top: 12px;
+            padding: 12px 14px;
             background-color: #f8f9fa;
-            border-radius: 12px;
+            border-radius: 10px;
             border: 1px solid #dadce0;
-            animation: expandDown 0.3s ease-out;
+            animation: expandDown 0.25s ease-out;
             overflow: hidden;
             color: #202124;
         }
@@ -484,6 +555,63 @@
 <script>
 const API_BASE_URL = '';
 
+const CSV_MASTER_DATA = {"cities": ["神戸市東灘区", "神戸市灘区", "神戸市兵庫区", "神戸市長田区", "神戸市須磨区", "神戸市垂水区", "神戸市北区", "神戸市中央区", "神戸市西区"], "towns": ["魚崎中町", "魚崎西町", "魚崎南町", "魚崎北町", "魚崎浜町", "渦森台", "青木", "岡本", "鴨子ケ原", "北青木", "甲南台", "甲南町", "向洋町中", "向洋町東", "向洋町西", "住吉台", "住吉浜町", "住吉本町", "住吉東町", "住吉南町", "住吉宮町", "住吉山手", "田中町", "西岡本", "深江浜町", "深江本町", "深江南町", "深江北町", "本庄町", "御影", "御影石町", "御影郡家", "御影塚町", "御影中町", "御影浜町", "御影本町", "御影山手", "本山北町", "本山町岡本", "本山町北畑", "本山町田中", "本山町田辺", "本山町森（７４８－１番地）", "本山中町", "本山南町", "森北町", "森南町", "青谷町", "赤坂通", "赤松町", "天城通", "泉通", "一王山町", "岩屋", "岩屋北町", "岩屋中町", "岩屋南町", "上野（小ヤバ三ノ休原）", "上野通", "烏帽子町", "王子町", "大石北町", "大石東町", "大石南町", "大内通", "大月台", "大土平町", "上河原通", "神ノ木通", "神前町", "岸地通", "記田町", "楠丘町", "国玉通", "倉石通", "高徳町", "五毛", "五毛通", "桜ケ丘町", "桜口町", "鹿ノ下通", "篠原伯母野山町", "篠原北町", "篠原台", "篠原中町", "篠原本町", "篠原南町", "篠原（その他）", "下河原通", "将軍通", "城内通", "城の下通", "新在家南町", "新在家北町", "水車新田", "水道筋", "千旦通", "曾和町", "高尾通", "高羽", "高羽町", "土山町", "鶴甲", "寺口町", "徳井町", "友田町", "中郷町", "中原通", "永手町", "長峰台", "灘北通", "灘浜町", "灘浜東町", "灘南通", "畑原（ノタ山）", "畑原通", "浜田町", "原田", "原田通", "稗原町", "日尾町", "琵琶町", "備後町", "深田町", "福住通", "船寺通", "摩耶海岸通", "摩耶山", "摩耶山町", "摩耶埠頭", "味泥町", "箕岡通", "都通", "宮山町", "森後町", "薬師通", "八幡町", "山田町", "大和町", "弓木町", "六甲山町", "六甲台町", "六甲町", "芦原通", "荒田町", "石井町", "磯之町", "今出在家町", "入江通", "梅元町", "永沢町", "駅前通", "駅南通", "会下山町", "大井通", "小河通", "笠松通", "鍛冶屋町", "上祇園町", "上沢通", "上三条町", "上庄通", "烏原町", "神田町", "菊水町", "北逆瀬川町", "北山町", "切戸町", "金平町", "楠谷町", "熊野町", "御所通", "五宮町", "小松通", "小山町", "材木町", "里山町", "佐比江町", "山王町", "七宮町", "島上町", "清水町", "下祇園町", "下沢通", "下三条町", "新開地", "神明町", "須佐野通", "大同町", "高松町", "滝山町", "大開通", "千鳥町", "塚本通", "築地町", "都由乃町", "出在家町", "天王町", "遠矢浜町", "中之島", "中道通", "西上橘通", "西橘通", "西多聞通", "西出町", "西仲町", "西宮内町", "西柳原町", "羽坂通", "馬場町", "浜崎通", "浜中町", "浜山通", "東出町", "東柳原町", "東山町", "氷室町", "兵庫町", "鵯越筋", "鵯越町", "平野町", "福原町", "船大工町", "本町", "松原通", "松本通", "三川口町", "御崎町", "御崎本町", "水木通", "三石通", "湊川町", "湊町", "湊山町", "南逆瀬川町", "南仲町", "明和通", "門口町", "矢部町", "雪御所町", "夢野町", "吉田町", "和田崎町", "和田宮通", "和田山通", "池田上町", "池田経町", "池田塩町", "池田新町", "池田惣町", "池田寺町", "池田広町", "池田宮町", "池田谷町", "一番町", "一里山町", "鶯町", "腕塚町", "梅ケ香町", "大谷町", "大塚町", "大橋町", "大道通", "重池町", "御屋敷通", "海運町", "神楽町", "片山町", "上池田", "苅藻島町", "苅藻通", "川西通", "北町", "久保町", "源平町", "五位ノ池町", "高東町", "五番町", "駒栄町", "駒ケ林町", "駒ケ林南町", "三番町", "鹿松町", "庄田町", "庄山町", "菅原通", "大丸町", "高取山町", "滝谷町", "大日丘町", "長者町", "寺池町", "戸崎通", "長尾町", "長田町", "長田天神町", "長楽町", "名倉町", "七番町", "浪松町", "西尻池町", "西代通", "西丸山町", "西山町", "二番町", "野田町", "萩乃町", "蓮池町", "蓮宮通", "花山町", "浜添通", "林山町", "檜川町", "東尻池新町", "東尻池町", "東丸山町", "雲雀ケ丘", "日吉町", "二葉町", "平和台町", "房王寺町", "細田町", "堀切町", "前原町", "松野通", "真野町", "丸山町", "御蔵通", "水笠通", "南駒栄町", "御船通", "宮丘町", "宮川町", "明泉寺町", "山下町", "四番町", "六番町", "若松町", "青葉町", "磯馴町", "板宿町", "一ノ谷町", "稲葉町", "永楽町", "戎町", "大池町", "大田町", "大手", "大手町", "奥山畑町", "神の谷", "上細沢町", "川上町", "菊池町", "北落合", "衣掛町", "車", "小寺町", "権現町", "桜木町", "桜の杜", "潮見台町", "清水台", "白川", "白川台", "神撫町", "菅の台", "須磨浦通", "須磨寺町", "須磨本町", "関守町", "禅昌寺町", "外浜町", "大黒町", "多井畑", "多井畑東町", "多井畑南町", "高尾台", "高倉台", "高倉町", "鷹取町", "千歳町", "千守町", "月見山町", "月見山本町", "寺田町", "天神町", "道正台", "常盤町", "飛松町", "戸政町", "友が丘", "中落合", "中島町", "西落合", "西須磨", "東落合", "東白川台", "東須磨", "東町", "平田町", "古川町", "宝田町", "堀池町", "前池町", "松風町", "水野町", "緑が丘", "緑台", "南落合", "南町", "行幸町", "明神町", "妙法寺", "村雨町", "弥栄台", "行平町", "養老町", "横尾", "離宮西町", "離宮前町", "竜が台", "若木町", "若草町", "若宮町", "青山台", "朝谷町", "旭が丘", "泉が丘", "歌敷山", "王居殿", "大町", "乙木", "海岸通", "霞ケ丘", "上高丸", "狩口台", "川原", "北舞子", "陸ノ町", "向陽", "小束台", "小束台東", "小束山", "小束山手", "小束山本町", "五色山", "御霊町", "坂上", "潮見が丘", "塩屋北町", "塩屋台", "塩屋町", "清水が丘", "清水通", "下畑町", "松風台", "城が山", "神陵台", "神和台", "清玄町", "星陵台", "高丸", "多聞台", "多聞町", "千鳥が丘", "千代が丘", "つつじが丘", "天ノ下町", "仲田", "中道", "西舞子", "西脇", "野田通", "馬場通", "東垂水", "東垂水町", "東舞子町", "日向", "平磯", "福田", "星が丘", "本多聞", "舞子坂", "舞子台", "舞多聞西", "舞多聞東", "学が丘", "瑞ケ丘", "みずき台", "瑞穂通", "南多聞台", "美山台", "宮本町", "名谷町", "桃山台", "山手", "青葉台", "赤松台", "有野台", "有野町有野", "有野町唐櫃", "有野町二郎", "有野中町", "有馬町", "泉台", "淡河町淡河", "淡河町勝雄", "淡河町北僧尾", "淡河町北畑", "淡河町木津", "淡河町行原", "淡河町神田", "淡河町中山", "淡河町野瀬", "淡河町萩原", "淡河町東畑", "淡河町神影", "淡河町南僧尾", "大池見山台", "大沢町市原", "大沢町上大沢", "大沢町神付", "大沢町簾", "大沢町中大沢", "大沢町日西原", "大原", "大脇台", "小倉台", "柏尾台", "桂木", "鹿の子台南町", "鹿の子台北町", "唐櫃台", "唐櫃六甲台", "北五葉", "君影町", "京地", "甲栄台", "上津台", "幸陽町", "広陵町", "桜森町", "しあわせの村", "菖蒲が丘", "杉尾台", "鈴蘭台東町", "鈴蘭台西町", "鈴蘭台南町", "鈴蘭台北町", "星和台", "惣山町", "谷上東町", "谷上西町", "谷上南町", "筑紫が丘", "道場町日下部", "道場町塩田", "道場町道場", "道場町平田", "道場町生野（１１７２番地）", "道場町生野（その他）", "中里町", "長尾町宅原", "長尾町上津", "鳴子", "西大池", "西山", "八多町上小名田", "八多町下小名田", "八多町附物", "八多町中", "八多町西畑", "八多町屏風", "八多町深谷", "八多町柳谷", "八多町吉尾", "花山台", "花山中尾台", "花山東町", "東有野台", "東大池", "日の峰", "ひよどり北町", "ひよどり台", "ひよどり台南町", "藤原台北町", "藤原台中町", "藤原台南町", "松が枝町", "松宮台", "緑町", "南五葉", "山田町藍那", "山田町小河", "山田町小部", "山田町大池", "山田町上谷上", "山田町坂本", "山田町下谷上（大上谷、修法ケ原、中一里山「９番地の４、１２番地を除く」、", "長尾山、再度公園）", "山田町下谷上（菊水山、高座川向、中一里山「９番地の４、１２番地」、", "念仏堂、ひよどり越）", "山田町下谷上（その他）", "山田町衝原", "山田町中", "山田町西下", "山田町原野", "山田町東下", "山田町福地", "山田町与左衛門新田", "山の街", "若葉台", "相生町", "明石町", "旭通", "吾妻通", "生田町", "磯上通", "磯辺通", "伊藤町", "江戸町", "小野柄通", "小野浜町", "籠池通", "加納町", "上筒井通", "神若通", "北長狭通", "北野町", "北本町通", "京町", "楠町", "国香通", "雲井通", "熊内町", "熊内橋通", "神戸空港", "神戸港地方", "御幸通", "琴ノ緒町", "古湊通", "栄町通", "坂口通", "三宮町", "東雲通", "下山手通", "新港町", "神仙寺通", "諏訪山町", "大日通", "橘通", "多聞通", "筒井町", "中尾町", "中島通", "中町通", "中山手通", "浪花町", "西町", "二宮町", "布引町", "野崎通", "旗塚通", "八幡通", "波止場町", "花隈町", "浜辺通", "播磨町", "東川崎町", "日暮通", "葺合町", "再度筋町", "弁天町", "前町", "真砂通", "港島", "港島中町", "港島南町", "南本町通", "宮本通", "元町高架通", "元町通", "八雲通", "山本通", "若菜通", "脇浜海岸通", "脇浜町", "割塚通", "秋葉台", "曙町", "天が岡", "伊川谷町有瀬", "伊川谷町井吹", "伊川谷町上脇", "伊川谷町小寺", "伊川谷町潤和", "伊川谷町前開", "伊川谷町長坂", "伊川谷町布施畑", "伊川谷町別府", "池上", "井吹台東町", "井吹台西町", "井吹台北町", "今寺", "岩岡町岩岡", "岩岡町印路", "岩岡町西脇", "岩岡町野中", "岩岡町古郷", "枝吉", "王塚台", "大沢", "大津和", "押部谷町押部", "押部谷町木津", "押部谷町近江", "押部谷町木見", "押部谷町木幡", "押部谷町細田", "押部谷町栄", "押部谷町高和", "押部谷町西盛", "押部谷町福住", "押部谷町養田", "押部谷町和田", "学園西町", "学園東町", "樫野台", "春日台", "上新地", "狩場台", "神出町五百蔵", "神出町池田", "神出町古神", "神出町小束野", "神出町田井", "神出町広谷", "神出町宝勢", "神出町紫合", "神出町勝成", "神出町東", "神出町南", "神出町北", "北別府", "北山台", "糀台", "小山", "桜が丘中町", "桜が丘東町", "桜が丘西町", "白水", "前開南町", "高雄台", "高塚台", "竹の台", "玉津町居住", "玉津町今津", "玉津町上池", "玉津町高津橋", "玉津町小山", "玉津町新方", "玉津町田中", "玉津町出合", "玉津町西河原", "玉津町二ツ屋", "玉津町丸塚", "玉津町水谷", "玉津町吉田", "月が丘", "天王山", "中野", "長畑町", "櫨谷町池谷", "櫨谷町菅野", "櫨谷町谷口", "櫨谷町寺谷", "櫨谷町栃木", "櫨谷町友清", "櫨谷町長谷", "櫨谷町福谷", "櫨谷町松本", "平野町印路", "平野町大野", "平野町大畑", "平野町堅田", "平野町黒田", "平野町慶明", "平野町繁田", "平野町芝崎", "平野町下村", "平野町常本", "平野町中津", "平野町西戸田", "平野町福中", "平野町宮前", "平野町向井", "福吉台", "富士見が丘", "二ツ屋", "丸塚", "美賀多台", "水谷", "見津が丘", "南別府", "美穂が丘", "宮下", "室谷", "持子", "森友", "竜が岡", "和井取"], "stations": ["甲南山手", "摂津本山", "住吉", "六甲道", "摩耶", "灘", "三ノ宮", "元町", "神戸", "兵庫", "新長田", "鷹取", "須磨海浜公園", "須磨", "塩屋", "垂水", "舞子", "和田岬", "道場", "岡本", "御影", "六甲", "王子公園", "春日野道", "神戸三宮", "深江", "青木", "魚崎", "石屋川", "新在家", "大石", "西灘", "岩屋", "三宮", "花隈", "西元町", "高速神戸", "新開地", "大開", "高速長田", "西代", "湊川", "長田", "丸山", "鵯越", "菊水山", "鈴蘭台", "北鈴蘭台", "山の街", "箕谷", "谷上", "花山", "大池", "神鉄六甲", "唐櫃台", "有馬口", "新有馬", "有馬温泉", "五社", "岡場", "田尾寺", "二郎", "道場南口", "神鉄道場", "鈴蘭台西口", "西鈴蘭台", "藍那", "木津", "木幡", "栄", "押部谷", "新神戸", "板宿", "東須磨", "月見山", "須磨寺", "山陽須磨", "須磨浦公園", "山陽塩屋", "滝の茶屋", "東垂水", "山陽垂水", "霞ヶ丘", "舞子公園", "西舞子", "妙法寺", "名谷", "総合運動公園", "学園都市", "伊川谷", "西神南", "西神中央", "県庁前", "大倉山", "湊川公園", "上沢", "駒ヶ林", "苅藻", "御崎公園", "中央市場前", "ハーバーランド", "みなと元町", "旧居留地・大丸前", "三宮・花時計前", "貿易センター", "ポートターミナル", "中公園", "みなとじま", "市民広場", "医療センター", "計算科学センター（神戸どうぶつ王国・「富岳」前）", "神戸空港", "南公園", "中埠頭", "北埠頭", "南魚崎", "アイランド北口", "アイランドセンター", "マリンパーク"], "lifeCategories": {"子育て・教育": ["保育園", "幼稚園", "待機児童", "学校", "給食", "通学路", "小児科", "児童手当", "公園"], "医療・福祉": ["病院", "救急", "高齢者", "介護", "福祉", "障害者支援"], "環境・ゴミ": ["ゴミ収集", "カラス", "分別", "騒音", "臭い", "不法投棄", "公園の雑草"], "経済・家計": ["水道代", "保険料", "税金", "物価", "子育て世帯"], "交通機関": ["市バス", "神戸市営地下鉄", "電車の遅延", "本数", "バス停", "運賃", "値上げ", "混雑"], "道路・インフラ": ["道路の穴", "舗装", "側溝", "街灯", "坂道", "歩道", "自転車専用レーン", "危険箇所"], "窓口・手続き": ["市役所", "区役所", "マイナンバー", "窓口の待ち時間", "職員の対応", "引っ越し手続き"], "地域・観光": ["三宮再開発", "空き家", "観光客", "マナー", "放置自転車", "防災", "ハザードマップ"], "税金": ["住民税"]}, "sentiment": {"positive": ["最高", "快適", "便利", "綺麗", "きれい", "美しい", "住みやすい", "素晴らしい", "安心", "安全", "賑やか", "おしゃれ", "オシャレ", "満足", "おすすめ", "感謝", "嬉しい", "楽しい", "発展", "活性化", "子育てしやすい", "緑が多い", "清潔", "親切", "改善された", "良くなった", "きれいになった", "便利になった", "新しくなった", "工事完了", "街灯が明るい", "歩きやすい", "整備された", "対応が早い", "助かる", "神対応", "快適になった"], "negative": ["不満", "不平", "オワコン", "終わってる", "無理", "しんどい", "クソ", "最悪", "勘弁", "改善して", "改善求める", "ダメだ", "ひどい", "酷い", "使えない", "不便", "改改悪", "センスない", "何やってる", "税金の無駄", "困る", "直して", "危険", "危ない", "道路の穴", "道路陥没", "陥没", "舗装が", "街灯が切れて", "街灯暗い", "街灯壊れ", "暗くて怖い", "ゴミ放置", "ゴミ屋敷", "不法投棄", "ポイ捨て", "悪臭", "異臭", "汚い", "汚れる", "放置自転車", "放置バイク", "雑草", "害虫", "騒音", "うるさい", "子育てしづらい", "事故多い", "渋滞"], "youthPositive": ["神", "ネ申", "神すぎる", "神対応", "マジで神", "最高かよ", "優勝", "ビジュイイ", "刺さる", "エモい", "天才", "尊い", "良すぎる", "推せる", "めっちゃいい", "アツい", "アツすぎる", "快適すぎる", "住みやすすぎ", "最高すぎ", "やばい良い", "治安良い", "キレイすぎ", "綺麗すぎ", "ガチで良い", "好きすぎる", "一生住みたい", "神改善", "良くなりすぎ", "キレイになってる", "おしゃれすぎ", "オシャレすぎ", "便利になりすぎ"], "youthNegative": ["オワコン", "終わってる", "詰んだ", "無理", "無理ゲー", "キツい", "えぐい", "エグい", "ダルい", "だるい", "マジで無理", "最悪すぎる", "くそ", "クソ", "ヤバい", "やばすぎ", "ゴミ", "ゴミすぎる", "不便すぎ", "暗すぎ", "汚すぎ", "治安悪い", "治安終わってる", "税金の無駄使い", "なにしてんの", "センス無さすぎ", "カオス", "ありえない", "意味不", "意味分からん", "うるさすぎ", "ウザい", "うるさい"]}};
+
+function matchCsvKeywords(text, wordList, limit = 5) {
+    if (!text || !Array.isArray(wordList)) return [];
+    const hits = [];
+    const seen = new Set();
+    for (const rawWord of wordList) {
+        const w = String(rawWord || '').trim();
+        if (!w || w.length < 2 || seen.has(w)) continue;
+        if (text.includes(w)) {
+            seen.add(w);
+            hits.push(w);
+            if (hits.length >= limit) break;
+        }
+    }
+    return hits;
+}
+
+function renderCsvReaction(rawText) {
+    if (!rawText) {
+        return '<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> なし</div>';
+    }
+    const placeHits = matchCsvKeywords(
+        rawText,
+        [...(CSV_MASTER_DATA.cities || []), ...(CSV_MASTER_DATA.stations || []), ...(CSV_MASTER_DATA.towns || [])],
+        5
+    );
+    const lifeHits = [];
+    const cats = CSV_MASTER_DATA.lifeCategories || {};
+    Object.keys(cats).forEach(cat => {
+        matchCsvKeywords(rawText, cats[cat], 3).forEach(kw => {
+            lifeHits.push(`${cat}:${kw}`);
+        });
+    });
+    const posHits = matchCsvKeywords(
+        rawText,
+        [...(CSV_MASTER_DATA.sentiment?.positive || []), ...(CSV_MASTER_DATA.sentiment?.youthPositive || [])],
+        4
+    );
+    const negHits = matchCsvKeywords(
+        rawText,
+        [...(CSV_MASTER_DATA.sentiment?.negative || []), ...(CSV_MASTER_DATA.sentiment?.youthNegative || [])],
+        4
+    );
+
+    const parts = [];
+    if (placeHits.length > 0) parts.push(`地域・駅: ${placeHits.map(escapeHtml).join(', ')}`);
+    if (lifeHits.length > 0) parts.push(`生活課題: ${lifeHits.slice(0, 5).map(escapeHtml).join(', ')}`);
+    if (posHits.length > 0) parts.push(`ポジティブ語: ${posHits.map(escapeHtml).join(', ')}`);
+    if (negHits.length > 0) parts.push(`ネガティブ語: ${negHits.map(escapeHtml).join(', ')}`);
+
+    if (parts.length === 0) {
+        return `<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> 一致語なし</div>`;
+    }
+    return `<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> ${parts.join(' / ')}</div>`;
+}
+
 let currentPosts = [];
 let currentQueryTitle = "";
 let currentTabState = 'all';
@@ -493,7 +621,6 @@ let isSearching = false;
 let isCollecting = false;
 let isRunningAi = false;
 
-/* 投稿外ゲージバー操作用の状態 */
 let gaugeMinScore = -1.0;
 let gaugeMaxScore = 1.0;
 let gaugeMinLikes = 0;
@@ -674,11 +801,12 @@ function renderHashtags(text) {
     const matches = text.match(/#[\w\u3000-\u30ff\u4e00-\u9faf]+/g);
     if (!matches || matches.length === 0) return '';
 
-    return '<div class="post-tags" style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px;">' +
-        matches.map(tag => {
+    const uniqueTags = Array.from(new Set(matches)).slice(0, 6);
+    return '<div class="post-tags">' +
+        uniqueTags.map(tag => {
             const safeText = escapeHtml(tag);
             const safeJs = escapeJsSingleQuote(tag);
-            return `<span onclick="event.stopPropagation(); addTagToSearch('${safeJs}')" style="background: rgba(26,115,232,0.1); color: #1a73e8; padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid rgba(26,115,232,0.2);">${safeText}</span>`;
+            return `<span class="post-tag-chip" onclick="event.stopPropagation(); addTagToSearch('${safeJs}')">${safeText}</span>`;
         }).join('') +
         '</div>';
 }
@@ -694,45 +822,35 @@ function renderSilentMajorityGauge(rawScore) {
 
     const clamped = Math.max(-1.0, Math.min(1.0, score));
     const percent = ((clamped + 1.0) / 2.0) * 100;
-    const isConstructiveZone = clamped >= -0.70 && clamped <= -0.15;
-
-    const statusBadge = isConstructiveZone
-        ? `<span class="gauge-status-badge in-zone">建設的不満ゾーン（サイレントマジョリティ潜在不満帯）に該当</span>`
-        : `<span class="gauge-status-badge out-zone">建設的不満ゾーン外（スコア: ${clamped.toFixed(2)}）</span>`;
+    const isZone = clamped >= -0.50 && clamped <= -0.30;
+    const statusText = isZone
+        ? `スコア ${clamped.toFixed(2)}（対象ゾーン -0.5〜-0.3 該当）`
+        : `スコア ${clamped.toFixed(2)}`;
 
     return `
-        <div class="sentiment-gauge-box" onclick="event.stopPropagation()">
-            <div class="gauge-header">
-                <span class="gauge-title">感情スコア・潜在不満（サイレントマジョリティ）ゲージ</span>
-                ${statusBadge}
+        <div class="post-mini-meter" onclick="event.stopPropagation()">
+            <div class="post-gauge-top-labels">
+                <span class="post-gauge-lbl-neg">ネガティブ</span>
+                <span class="post-gauge-lbl-mid">中立</span>
+                <span class="post-gauge-lbl-pos">ポジティブ</span>
             </div>
-            <div class="gauge-polarity-labels">
-                <span class="lbl-neg">ネガティブ</span>
-                <span class="lbl-neu">中立</span>
-                <span class="lbl-pos">ポジティブ</span>
+            <div class="post-mini-track">
+                <div class="post-seg-neg"></div>
+                <div class="post-seg-mid"></div>
+                <div class="post-seg-pos"></div>
+                <div class="post-mini-zone" title="対象ゾーン (-0.5 〜 -0.3)"></div>
+                <div class="post-mini-dot" style="left: ${percent.toFixed(1)}%;" title="感情スコア ${clamped.toFixed(2)}"></div>
             </div>
-            <div class="gauge-track-wrapper">
-                <div class="gauge-track">
-                    <div class="gauge-seg-strong-neg"></div>
-                    <div class="gauge-seg-silent-zone" title="建設的不満ゾーン (-0.70 〜 -0.15)"></div>
-                    <div class="gauge-seg-neutral-left"></div>
-                    <div class="gauge-seg-neutral-right"></div>
-                    <div class="gauge-seg-pos"></div>
-                    <div class="gauge-marker" style="left: ${percent.toFixed(1)}%;">
-                        <span class="gauge-marker-tag">${clamped.toFixed(2)}</span>
-                    </div>
-                </div>
+            <div class="post-gauge-ticks">
+                <span class="post-tick-item" style="left: 0%; transform: translateX(0);">-1.0</span>
+                <span class="post-tick-item" style="left: 25%;">| -0.5</span>
+                <span class="post-tick-item" style="left: 35%;">-0.3 |</span>
+                <span class="post-tick-item" style="left: 50%;">0</span>
+                <span class="post-tick-item" style="left: 100%; transform: translateX(-100%);">+1.0</span>
             </div>
-            <div class="gauge-ticks">
-                <span style="left: 1.5%;">-1.0</span>
-                <span style="left: 15%;">-0.7</span>
-                <span style="left: 42.5%;">-0.15</span>
-                <span style="left: 50%;">0</span>
-                <span style="left: 98.5%;">+1.0</span>
-            </div>
-            <div class="gauge-zone-caption">
-                <span class="gauge-zone-pill">建設的不満ゾーン（-0.70 〜 -0.15）</span>
-                <span class="gauge-zone-note">目的：改善につながる可能性のある日常の困りごとを抽出</span>
+            <div class="post-gauge-zone-note">
+                <span class="post-zone-box">対象ゾーン (-0.5 〜 -0.3)</span>
+                <span style="font-weight: 700; color: ${isZone ? '#b91c1c' : '#3c4043'} !important;">${escapeHtml(statusText)}</span>
             </div>
         </div>
     `;
@@ -755,40 +873,39 @@ function getFilteredPostsByGauge(posts) {
     });
 }
 
-function extractTopObservationKeywords(posts, topN = 6) {
-    const stopWords = new Set([
-        '神戸', '神戸市', 'こと', 'もの', 'ため', 'よう', 'これ', 'それ', 'あれ',
-        'ここ', 'そこ', 'ない', 'ある', 'する', 'した', 'して', 'いる', 'なる',
-        'から', 'まで', 'より', 'など', 'です', 'ます', 'だっ', 'って', 'ので'
-    ]);
-    const freq = new Map();
-
-    posts.forEach(post => {
-        const txt = `${post.summary || ''} ${post.post_text || post.title || ''}`;
-        const cleaned = txt.replace(/https?:\/\/\S+|@\w+|#[\w\u3000-\u30ff\u4e00-\u9faf]+/g, ' ');
-        const tokens = cleaned.match(/[A-Za-z0-9_]{2,}|[\u4e00-\u9faf]{2,}|[\u30a0-\u30ff]{2,}/g) || [];
-        tokens.forEach(tok => {
-            if (!stopWords.has(tok) && tok.length >= 2) {
-                freq.set(tok, (freq.get(tok) || 0) + 1);
-            }
-        });
-    });
-
-    return Array.from(freq.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, topN);
-}
-
 function applyGaugePreset(preset) {
     if (preset === 'constructive') {
-        gaugeMinScore = -0.70;
-        gaugeMaxScore = -0.15;
+        if (Math.abs(gaugeMinScore - (-0.50)) < 0.01 && Math.abs(gaugeMaxScore - (-0.30)) < 0.01) {
+            gaugeMinScore = -1.00;
+            gaugeMaxScore = 1.00;
+        } else {
+            gaugeMinScore = -0.50;
+            gaugeMaxScore = -0.30;
+        }
     } else if (preset === 'negative') {
-        gaugeMinScore = -1.00;
-        gaugeMaxScore = -0.15;
+        if (Math.abs(gaugeMinScore - (-1.00)) < 0.01 && Math.abs(gaugeMaxScore - (-0.15)) < 0.01) {
+            gaugeMinScore = -1.00;
+            gaugeMaxScore = 1.00;
+        } else {
+            gaugeMinScore = -1.00;
+            gaugeMaxScore = -0.15;
+        }
+    } else if (preset === 'neutral') {
+        if (Math.abs(gaugeMinScore - (-0.15)) < 0.01 && Math.abs(gaugeMaxScore - 0.15) < 0.01) {
+            gaugeMinScore = -1.00;
+            gaugeMaxScore = 1.00;
+        } else {
+            gaugeMinScore = -0.15;
+            gaugeMaxScore = 0.15;
+        }
     } else if (preset === 'positive') {
-        gaugeMinScore = 0.20;
-        gaugeMaxScore = 1.00;
+        if (Math.abs(gaugeMinScore - 0.20) < 0.01 && Math.abs(gaugeMaxScore - 1.00) < 0.01) {
+            gaugeMinScore = -1.00;
+            gaugeMaxScore = 1.00;
+        } else {
+            gaugeMinScore = 0.20;
+            gaugeMaxScore = 1.00;
+        }
     } else {
         gaugeMinScore = -1.00;
         gaugeMaxScore = 1.00;
@@ -830,8 +947,14 @@ function refreshFilteredListView() {
     const maxInputEl = document.getElementById('gaugeMaxScoreInput');
     const likesInputEl = document.getElementById('gaugeMinLikesInput');
 
-    if (minValEl) minValEl.textContent = gaugeMinScore.toFixed(2);
-    if (maxValEl) maxValEl.textContent = gaugeMaxScore.toFixed(2);
+    if (minValEl) {
+        minValEl.textContent = gaugeMinScore.toFixed(2);
+        minValEl.classList.toggle('neg-val', gaugeMinScore < -0.15);
+    }
+    if (maxValEl) {
+        maxValEl.textContent = gaugeMaxScore.toFixed(2);
+        maxValEl.classList.toggle('neg-val', gaugeMaxScore <= -0.15);
+    }
     if (likesValEl) likesValEl.textContent = `${gaugeMinLikes}以上`;
     if (minInputEl) minInputEl.value = gaugeMinScore.toFixed(2);
     if (maxInputEl) maxInputEl.value = gaugeMaxScore.toFixed(2);
@@ -839,10 +962,37 @@ function refreshFilteredListView() {
 
     if (bandEl) {
         const leftPct = ((gaugeMinScore + 1.0) / 2.0) * 100;
-        const widthPct = Math.max(1, ((gaugeMaxScore - gaugeMinScore) / 2.0) * 100);
+        const widthPct = Math.max(1.5, ((gaugeMaxScore - gaugeMinScore) / 2.0) * 100);
         bandEl.style.left = `${leftPct.toFixed(1)}%`;
         bandEl.style.width = `${widthPct.toFixed(1)}%`;
+
+        bandEl.classList.remove('pos-mode', 'mixed-mode');
+        if (gaugeMaxScore <= -0.10) {
+            // 赤色（ネガティブ帯）
+        } else if (gaugeMinScore >= 0.15) {
+            bandEl.classList.add('pos-mode');
+        } else {
+            bandEl.classList.add('mixed-mode');
+        }
     }
+
+    const isNegActive = Math.abs(gaugeMinScore - (-1.00)) < 0.01 && Math.abs(gaugeMaxScore - (-0.15)) < 0.01;
+    const isTargetZoneActive = Math.abs(gaugeMinScore - (-0.50)) < 0.01 && Math.abs(gaugeMaxScore - (-0.30)) < 0.01;
+    const isMidActive = Math.abs(gaugeMinScore - (-0.15)) < 0.01 && Math.abs(gaugeMaxScore - 0.15) < 0.01;
+    const isPosActive = Math.abs(gaugeMinScore - 0.20) < 0.01 && Math.abs(gaugeMaxScore - 1.00) < 0.01;
+
+    const negScaleBtn = document.getElementById('gaugeScaleNegBtn');
+    const zoneScaleBtn = document.getElementById('gaugeScaleZoneBtn');
+    const midScaleBtn = document.getElementById('gaugeScaleMidBtn');
+    const posScaleBtn = document.getElementById('gaugeScalePosBtn');
+
+    if (negScaleBtn) negScaleBtn.classList.toggle('active-scale', isNegActive);
+    if (zoneScaleBtn) {
+        zoneScaleBtn.classList.toggle('active-zone', isTargetZoneActive);
+        zoneScaleBtn.classList.toggle('active-scale', isTargetZoneActive);
+    }
+    if (midScaleBtn) midScaleBtn.classList.toggle('active-scale', isMidActive);
+    if (posScaleBtn) posScaleBtn.classList.toggle('active-scale', isPosActive);
 
     const filtered = getFilteredPostsByGauge(currentPosts);
 
@@ -859,31 +1009,18 @@ function refreshFilteredListView() {
                 if (!Number.isNaN(s)) {
                     scoreSum += s;
                     scoreCnt += 1;
-                    if (s >= -0.70 && s <= -0.15) zoneCnt += 1;
+                    if (s >= -0.50 && s <= -0.30) zoneCnt += 1;
                 }
             }
         });
 
         const avgScoreText = scoreCnt > 0 ? (scoreSum / scoreCnt).toFixed(2) : '-';
-        const topKeywords = extractTopObservationKeywords(filtered, 6);
-        const kwHtml = topKeywords.length > 0
-            ? topKeywords.map(([w, c]) => {
-                const safeW = escapeHtml(w);
-                const safeJsW = escapeJsSingleQuote(w);
-                return `<span class="obs-kw-pill" onclick="addTagToSearch('${safeJsW}')">${safeW} (${c})</span>`;
-            }).join('')
-            : `<span style="color:#5f6368; font-size:11px;">抽出できる語句なし</span>`;
-
         statsSlot.innerHTML = `
             <div class="observation-stats">
                 <div class="obs-chip">観察対象: <strong>${filtered.length}</strong> / ${currentPosts.length}件</div>
-                <div class="obs-chip">建設的不満帯(-0.70〜-0.15): <strong>${zoneCnt}</strong>件</div>
+                <div class="obs-chip">対象帯(-0.50〜-0.30): <strong>${zoneCnt}</strong>件</div>
                 <div class="obs-chip">平均スコア: <strong>${avgScoreText}</strong></div>
                 <div class="obs-chip">合計いいね: <strong>${totalLikes}</strong></div>
-            </div>
-            <div class="obs-keywords">
-                <span style="font-weight:700; color:#202124;">このゲージ帯で多い語:</span>
-                ${kwHtml}
             </div>
         `;
     }
@@ -895,7 +1032,7 @@ function refreshFilteredListView() {
 
 function buildPostsItemsHtml(posts) {
     if (!posts || posts.length === 0) {
-        return `<p style="color:#666; font-size:13px; padding: 10px 0;">現在のゲージ条件に一致する投稿データが見つかりませんでした。</p>`;
+        return `<p style="color:#5f6368; font-size:13px; padding: 12px 0; margin: 0;">現在のゲージ条件に一致する投稿データが見つかりませんでした。</p>`;
     }
 
     return posts.map((post) => {
@@ -911,38 +1048,42 @@ function buildPostsItemsHtml(posts) {
         if (post.collected_at) {
             const dateObj = new Date(post.collected_at);
             if (!Number.isNaN(dateObj.getTime())) {
-                dateStr = `<span class="date-badge"> 🕒 ${escapeHtml(dateObj.toLocaleString())}</span>`;
+                dateStr = `<span class="date-badge">${escapeHtml(dateObj.toLocaleString())}</span>`;
             }
         }
 
-        let sentimentBadge = '';
-        if (post.sentiment_score !== undefined && post.sentiment_score !== null) {
+        let scoreBadge = '<span class="post-score-pill">未分類</span>';
+        if (post.sentiment_score !== undefined && post.sentiment_score !== null && post.sentiment_score !== '') {
             const sScore = parseFloat(post.sentiment_score);
             if (!Number.isNaN(sScore)) {
-                let sColor = '#1a73e8';
-                let sText = '中立';
-
-                if (sScore > 0) {
-                    sColor = '#137333';
-                    sText = `ポジティブ (${sScore.toFixed(2)})`;
-                } else if (sScore < 0) {
-                    sColor = '#c5221f';
-                    sText = `ネガティブ (${sScore.toFixed(2)})`;
+                const clamped = Math.max(-1.0, Math.min(1.0, sScore));
+                if (clamped >= -0.50 && clamped <= -0.30) {
+                    scoreBadge = `<span class="post-score-pill zone">対象帯 -0.5〜-0.3 (${clamped.toFixed(2)})</span>`;
+                } else if (clamped > 0.15) {
+                    scoreBadge = `<span class="post-score-pill pos">ポジティブ (${clamped.toFixed(2)})</span>`;
+                } else if (clamped < -0.15) {
+                    scoreBadge = `<span class="post-score-pill neg">ネガティブ (${clamped.toFixed(2)})</span>`;
+                } else {
+                    scoreBadge = `<span class="post-score-pill">中立 (${clamped.toFixed(2)})</span>`;
                 }
-                sentimentBadge = `<span style="background: rgba(0,0,0,0.05); color: ${sColor}; border: 1px solid ${sColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${escapeHtml(sText)}</span>`;
             }
         }
+
+        const csvMatchHtml = renderCsvReaction(rawOriginalText);
 
         return `
             <div class="post-item">
                 <div class="post-header" onclick="toggleLogicTree(this, '${safePostId}')">
-                    <div class="post-summary"> ${summaryText}</div>
+                    <div class="post-top-row">
+                        <div class="post-summary">${summaryText}</div>
+                        ${scoreBadge}
+                    </div>
                     <div class="post-original">${originalText}</div>
+                    ${csvMatchHtml}
                     ${gaugeHtml}
                     ${tagsHtml}
                     <div class="post-footer">
                         <span class="like-badge">❤ ${likesNum} いいね</span>
-                        ${sentimentBadge}
                         ${dateStr}
                     </div>
                 </div>
@@ -1122,25 +1263,21 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
 
     displayArea.innerHTML = `
         <div class="analysis-card" style="width: 100%; box-sizing: border-box;">
-            <div style="display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap;">
-                <button onclick="switchSentimentTab('all')" style="background: ${currentTab === 'all' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'all' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'all' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'all' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">すべて</button>
-                <button onclick="switchSentimentTab('positive')" style="background: ${currentTab === 'positive' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'positive' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'positive' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'positive' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">ポジティブ</button>
-                <button onclick="switchSentimentTab('neutral')" style="background: ${currentTab === 'neutral' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'neutral' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'neutral' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'neutral' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">中立</button>
-                <button onclick="switchSentimentTab('negative')" style="background: ${currentTab === 'negative' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'negative' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'negative' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'negative' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">ネガティブ</button>
-            </div>
 
             <div class="interactive-gauge-panel" onclick="event.stopPropagation()">
                 <div class="interactive-gauge-top">
                     <span class="interactive-gauge-heading">🎛 ゲージバー操作で投稿傾向を観察</span>
-                    <div class="zone-preset-btns">
-                        <button type="button" class="preset-btn" onclick="applyGaugePreset('constructive')">建設的不満帯 (-0.70〜-0.15)</button>
-                        <button type="button" class="preset-btn secondary" onclick="applyGaugePreset('negative')">ネガティブ寄り</button>
-                        <button type="button" class="preset-btn secondary" onclick="applyGaugePreset('positive')">ポジティブ寄り</button>
-                        <button type="button" class="preset-btn secondary" onclick="applyGaugePreset('reset')">リセット</button>
-                    </div>
                 </div>
 
+                <div class="gauge-scale-header">
+                    <button type="button" id="gaugeScaleNegBtn" class="gauge-scale-pill gauge-scale-neg gauge-scale-btn" onclick="applyGaugePreset('negative')" title="クリックでネガティブ帯（-1.00 〜 -0.15）を選択">-1.00 ネガティブ</button>
+                    <button type="button" id="gaugeScaleZoneBtn" class="gauge-scale-pill gauge-scale-zone gauge-scale-zone-btn gauge-scale-btn" onclick="applyGaugePreset('constructive')" title="クリックで -0.50 〜 -0.30 を選択">対象帯 (-0.50〜-0.30)</button>
+                    <button type="button" id="gaugeScaleMidBtn" class="gauge-scale-pill gauge-scale-mid gauge-scale-btn" onclick="applyGaugePreset('neutral')" title="クリックで中立帯（-0.15 〜 +0.15）を選択">0.00 中立</button>
+                    <button type="button" id="gaugeScalePosBtn" class="gauge-scale-pill gauge-scale-pos gauge-scale-btn" onclick="applyGaugePreset('positive')" title="クリックでポジティブ帯（+0.20 〜 +1.00）を選択">+1.00 ポジティブ</button>
+                </div>
                 <div class="band-preview-bar" title="選択中の感情スコア帯域 (-1.00 〜 +1.00)">
+                    <div class="band-preview-constructive-hint"></div>
+                    <div class="band-preview-zero" title="中立 0.00"></div>
                     <div id="bandPreviewActiveBar" class="band-preview-active" style="left: ${initialLeft}%; width: ${initialWidth}%;"></div>
                 </div>
 

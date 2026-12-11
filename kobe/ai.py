@@ -1,9 +1,11 @@
 import json
 import math
 import os
+import pickle
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import numpy as np
 from dotenv import load_dotenv
@@ -22,10 +24,15 @@ from stop_flag import is_ai_stop_requested, reset_stop_ai
 try:
     from sklearn.cluster import KMeans
     from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+    from sklearn.model_selection import train_test_split
 
     SKLEARN_AVAILABLE = True
+    ML_CLASSIFIER_AVAILABLE = True
 except ImportError:
     SKLEARN_AVAILABLE = False
+    ML_CLASSIFIER_AVAILABLE = False
 
 load_dotenv()
 
@@ -41,6 +48,8 @@ DEFAULT_SENTIMENT_SCORE_MIN = -1.0
 DEFAULT_SENTIMENT_SCORE_MAX = 1.0
 DEFAULT_BATCH_SIZE = 50
 FETCH_PAGE_SIZE = 1000
+DEFAULT_LABEL_TXT_PATH = os.environ.get("KOBE_LABEL_TXT_PATH", "Label.txt")
+DEFAULT_ML_MODEL_PATH = os.environ.get("KOBE_ML_MODEL_PATH", "kobe_signal_ml.pkl")
 
 VALID_RESPONSIBLE_ENTITIES = {"神戸市", "兵庫県", "国", "民間・個人", "判定不能"}
 
@@ -530,9 +539,12 @@ _STOPWORDS_JA = {
 
 
 def _tokenize_for_clustering(text: str) -> List[str]:
-    """教師なしクラスタリング用にテキストから意味のある語・2文字以上の形態素片を抽出する"""
-    cleaned = re.sub(r"https?://\S+|@\w+|#[\w\u3000-\u30ff\u4e00-\u9faf]+", " ", text)
-    tokens = re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9faf]{2,}|[\u30a0-\u30ff]{2,}|[\u3040-\u309f]{2,}", cleaned)
+    """機械学習・クラスタリング用にテキストから意味のある語・2文字以上の形態素片を抽出する"""
+    cleaned = re.sub(r"https?://\S+|@\w+|#[\w\u3000-\u30ff\u4e00-\u9faf]+", " ", str(text or ""))
+    tokens = re.findall(
+        r"[A-Za-z0-9_]+|[\u4e00-\u9faf]{2,}|[\u30a0-\u30ff]{2,}|[\u3040-\u309f]{2,}",
+        cleaned,
+    )
     return [t for t in tokens if t not in _STOPWORDS_JA and len(t) >= 2]
 
 
@@ -587,9 +599,409 @@ def _normalize_bureau_and_unit(
     return bureau, unit
 
 
-class IntegratedAnalysisEngine:
+def load_posts_from_txt(txt_path: str) -> List[Dict[str, Any]]:
+    """空行区切りの投稿テキストファイルから投稿リストを読み込む"""
+    path = Path(txt_path)
+    if not path.exists():
+        raise FileNotFoundError(f"投稿テキストファイルが見つかりません: {txt_path}")
+
+    raw_text = path.read_text(encoding="utf-8")
+    blocks = [blk.strip() for blk in re.split(r"\n\s*\n+", raw_text) if blk.strip()]
+    return [
+        {
+            "id": idx + 1,
+            "post_text": blk,
+            "source_file": path.name,
+        }
+        for idx, blk in enumerate(blocks)
+    ]
+
+
+def export_label_template_txt(
+    posts: List[Dict[str, Any]],
+    output_path: str = DEFAULT_LABEL_TXT_PATH,
+) -> Path:
+    """
+    正解ラベル付け用の .txt テンプレートを出力する。
+    1行形式: id<TAB>is_kobe_issue(0/1)<TAB>polarity(positive/neutral/negative/none)<TAB>bureau(局名orNONE)<TAB>is_complaint(0/1)<TAB>text
+    """
+    out = Path(output_path)
+    lines = [
+        "# format: id<TAB>is_kobe_issue(0/1)<TAB>polarity(positive/neutral/negative/none)<TAB>bureau(局名orNONE)<TAB>is_complaint(0/1)<TAB>text"
+    ]
+    for post in posts:
+        pid = post.get("id", "")
+        text = (
+            str(post.get("post_text") or "")
+            .replace("\t", " ")
+            .replace("\r", "")
+            .replace("\n", " ")
+            .strip()
+        )
+        if not text:
+            continue
+        lines.append(f"{pid}\t0\tnone\tNONE\t0\t{text}")
+
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def load_labels_from_txt(
+    label_path: str = DEFAULT_LABEL_TXT_PATH,
+    posts_txt_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """
+    正解ラベル .txt（例: Label.txt）を読み込む。
+    各行は `id<TAB>is_kobe_issue<TAB>polarity<TAB>bureau<TAB>is_complaint[<TAB>text]` を想定。
+    `text` 列が空または省略されている場合は `posts_txt_path` の投稿から `id` 順またはテキスト照合で補完する。
+    """
+    path = Path(label_path)
+    if not path.exists():
+        raise FileNotFoundError(f"正解ラベルファイルが見つかりません: {label_path}")
+
+    fallback_by_id: Dict[str, str] = {}
+    fallback_by_index: List[str] = []
+    if posts_txt_path:
+        for post in load_posts_from_txt(posts_txt_path):
+            pid_str = str(post.get("id") or "").strip()
+            txt_str = str(post.get("post_text") or "").strip()
+            if pid_str:
+                fallback_by_id[pid_str] = txt_str
+            fallback_by_index.append(txt_str)
+
+    records: List[Dict[str, Any]] = []
+    for line_no, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+
+        parts = line.split("\t")
+        if len(parts) < 5:
+            raise ValueError(
+                f"{label_path} の {line_no} 行目の列数が足りません（最低5列必要）: {line}"
+            )
+
+        post_id = parts[0].strip()
+        is_kobe_raw = parts[1].strip().lower()
+        polarity = parts[2].strip().lower()
+        bureau_raw = parts[3].strip()
+        complaint_raw = parts[4].strip().lower()
+        text = "\t".join(parts[5:]).strip() if len(parts) >= 6 else ""
+
+        if not text:
+            if post_id in fallback_by_id:
+                text = fallback_by_id[post_id]
+            elif post_id.isdigit() and 1 <= int(post_id) <= len(fallback_by_index):
+                text = fallback_by_index[int(post_id) - 1]
+
+        is_kobe_issue = 1 if is_kobe_raw in {"1", "true", "yes", "kobe"} else 0
+        is_policy_complaint = 1 if complaint_raw in {"1", "true", "yes", "complaint"} else 0
+
+        if polarity not in {"positive", "neutral", "negative", "none"}:
+            polarity = "none" if is_kobe_issue == 0 else "neutral"
+
+        bureau: Optional[str]
+        if not bureau_raw or bureau_raw.upper() in {"NONE", "NULL", "-"}:
+            bureau = None
+        else:
+            norm_b, _ = _normalize_bureau_and_unit(bureau_raw, None)
+            bureau = norm_b or bureau_raw
+
+        records.append(
+            {
+                "id": post_id,
+                "is_kobe_issue": is_kobe_issue,
+                "sentiment_polarity": polarity,
+                "responsible_bureau": bureau,
+                "is_policy_complaint": is_policy_complaint,
+                "post_text": text,
+            }
+        )
+
+    return records
+
+
+class KobeSignalMLClassifier:
+    """正解ラベル（Label.txt）から神戸市関連シグナル・施策不満・所管局を学習・推論する機械学習モデル"""
+
     def __init__(self):
+        self.vectorizer: Optional[TfidfVectorizer] = None
+        self.kobe_model: Optional[LogisticRegression] = None
+        self.complaint_model: Optional[LogisticRegression] = None
+        self.bureau_model: Optional[LogisticRegression] = None
+        self.bureau_classes_: List[str] = []
+        self.trained_at: Optional[str] = None
+        self.train_metrics: Dict[str, Any] = {}
+
+    def fit(self, records: List[Dict[str, Any]], test_size: float = 0.2) -> Dict[str, Any]:
+        if not ML_CLASSIFIER_AVAILABLE:
+            raise RuntimeError(
+                "scikit-learn がインストールされていません。`pip install scikit-learn` を実行してください。"
+            )
+
+        valid_rows = [r for r in records if str(r.get("post_text") or "").strip()]
+        if len(valid_rows) < 6:
+            raise ValueError(
+                f"学習に必要なテキスト付き正解ラベルが少なすぎます（現在 {len(valid_rows)} 件、最低6件必要）。"
+            )
+
+        texts = [str(r["post_text"]).strip() for r in valid_rows]
+        y_kobe = np.array([int(r.get("is_kobe_issue", 0)) for r in valid_rows])
+        y_complaint = np.array([int(r.get("is_policy_complaint", 0)) for r in valid_rows])
+
+        self.vectorizer = TfidfVectorizer(
+            tokenizer=_tokenize_for_clustering,
+            lowercase=False,
+            ngram_range=(1, 2),
+            max_features=1500,
+        )
+        X = self.vectorizer.fit_transform(texts)
+
+        metrics: Dict[str, Any] = {
+            "train_samples": len(valid_rows),
+            "kobe_positive_count": int(np.sum(y_kobe == 1)),
+            "complaint_positive_count": int(np.sum(y_complaint == 1)),
+        }
+
+        if len(np.unique(y_kobe)) >= 2:
+            if len(valid_rows) >= 10:
+                X_tr, X_te, y_tr, y_te = train_test_split(
+                    X, y_kobe, test_size=test_size, random_state=42, stratify=y_kobe
+                )
+                eval_model = LogisticRegression(max_iter=1000, class_weight="balanced")
+                eval_model.fit(X_tr, y_tr)
+                preds = eval_model.predict(X_te)
+                metrics["is_kobe_issue"] = {
+                    "accuracy": round(float(accuracy_score(y_te, preds)), 3),
+                    "precision": round(float(precision_score(y_te, preds, zero_division=0)), 3),
+                    "recall": round(float(recall_score(y_te, preds, zero_division=0)), 3),
+                    "f1": round(float(f1_score(y_te, preds, zero_division=0)), 3),
+                }
+            self.kobe_model = LogisticRegression(max_iter=1000, class_weight="balanced")
+            self.kobe_model.fit(X, y_kobe)
+
+        if len(np.unique(y_complaint)) >= 2:
+            if len(valid_rows) >= 10:
+                X_tr, X_te, y_tr, y_te = train_test_split(
+                    X, y_complaint, test_size=test_size, random_state=42, stratify=y_complaint
+                )
+                eval_c_model = LogisticRegression(max_iter=1000, class_weight="balanced")
+                eval_c_model.fit(X_tr, y_tr)
+                c_preds = eval_c_model.predict(X_te)
+                metrics["is_policy_complaint"] = {
+                    "accuracy": round(float(accuracy_score(y_te, c_preds)), 3),
+                    "precision": round(float(precision_score(y_te, c_preds, zero_division=0)), 3),
+                    "recall": round(float(recall_score(y_te, c_preds, zero_division=0)), 3),
+                    "f1": round(float(f1_score(y_te, c_preds, zero_division=0)), 3),
+                }
+            self.complaint_model = LogisticRegression(max_iter=1000, class_weight="balanced")
+            self.complaint_model.fit(X, y_complaint)
+
+        bureau_rows = [
+            (str(r["post_text"]).strip(), str(r["responsible_bureau"]).strip())
+            for r in valid_rows
+            if r.get("responsible_bureau")
+        ]
+        bureau_counts = Counter(b for _, b in bureau_rows)
+        trainable_bureaus = {b for b, cnt in bureau_counts.items() if cnt >= 2}
+        filtered_bureau = [(t, b) for t, b in bureau_rows if b in trainable_bureaus]
+
+        if len({b for _, b in filtered_bureau}) >= 2 and len(filtered_bureau) >= 6:
+            X_b = self.vectorizer.transform([t for t, _ in filtered_bureau])
+            y_b = [b for _, b in filtered_bureau]
+            b_model = LogisticRegression(max_iter=1000, class_weight="balanced")
+            b_model.fit(X_b, y_b)
+            self.bureau_model = b_model
+            self.bureau_classes_ = list(b_model.classes_)
+            metrics["responsible_bureau_classes"] = self.bureau_classes_
+
+        self.trained_at = datetime.now(timezone.utc).isoformat()
+        self.train_metrics = metrics
+        return metrics
+
+    def predict(self, texts: List[str]) -> List[Dict[str, Any]]:
+        if self.vectorizer is None:
+            raise RuntimeError("機械学習モデルが学習または読み込みされていません。")
+
+        X = self.vectorizer.transform([str(t or "") for t in texts])
+        kobe_probs = (
+            self.kobe_model.predict_proba(X)[:, 1]
+            if self.kobe_model is not None and len(self.kobe_model.classes_) == 2
+            else None
+        )
+        complaint_probs = (
+            self.complaint_model.predict_proba(X)[:, 1]
+            if self.complaint_model is not None and len(self.complaint_model.classes_) == 2
+            else None
+        )
+        bureau_preds = self.bureau_model.predict(X) if self.bureau_model is not None else None
+
+        results: List[Dict[str, Any]] = []
+        for idx in range(len(texts)):
+            k_prob = float(kobe_probs[idx]) if kobe_probs is not None else 0.5
+            c_prob = float(complaint_probs[idx]) if complaint_probs is not None else 0.5
+            b_pred = str(bureau_preds[idx]) if bureau_preds is not None else None
+            results.append(
+                {
+                    "ml_is_kobe_prob": round(k_prob, 3),
+                    "ml_is_kobe_pred": bool(k_prob >= 0.5),
+                    "ml_is_complaint_prob": round(c_prob, 3),
+                    "ml_is_complaint_pred": bool(c_prob >= 0.5),
+                    "ml_responsible_bureau": b_pred,
+                }
+            )
+        return results
+
+    def save(self, model_path: str = DEFAULT_ML_MODEL_PATH) -> None:
+        out_path = Path(model_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("wb") as f:
+            pickle.dump(
+                {
+                    "vectorizer": self.vectorizer,
+                    "kobe_model": self.kobe_model,
+                    "complaint_model": self.complaint_model,
+                    "bureau_model": self.bureau_model,
+                    "bureau_classes_": self.bureau_classes_,
+                    "trained_at": self.trained_at,
+                    "train_metrics": self.train_metrics,
+                },
+                f,
+            )
+
+    @classmethod
+    def load(cls, model_path: str = DEFAULT_ML_MODEL_PATH) -> "KobeSignalMLClassifier":
+        in_path = Path(model_path)
+        if not in_path.exists():
+            raise FileNotFoundError(f"機械学習モデルファイルが見つかりません: {model_path}")
+        with in_path.open("rb") as f:
+            payload = pickle.load(f)
+        obj = cls()
+        obj.vectorizer = payload.get("vectorizer")
+        obj.kobe_model = payload.get("kobe_model")
+        obj.complaint_model = payload.get("complaint_model")
+        obj.bureau_model = payload.get("bureau_model")
+        obj.bureau_classes_ = payload.get("bureau_classes_") or []
+        obj.trained_at = payload.get("trained_at")
+        obj.train_metrics = payload.get("train_metrics") or {}
+        return obj
+
+
+class IntegratedAnalysisEngine:
+    def __init__(self, ml_model_path: Optional[str] = DEFAULT_ML_MODEL_PATH):
         self.supabase = get_supabase_admin_client()
+        self.ml_model_path = ml_model_path
+        self.ml_classifier: Optional[KobeSignalMLClassifier] = None
+        if ml_model_path and Path(ml_model_path).exists():
+            try:
+                self.ml_classifier = KobeSignalMLClassifier.load(ml_model_path)
+            except Exception as e:
+                print(f"⚠️ 機械学習モデルの読み込みをスキップしました: {e}", flush=True)
+
+    def train_ml_from_label_txt(
+        self,
+        label_path: str = DEFAULT_LABEL_TXT_PATH,
+        posts_txt_path: Optional[str] = None,
+        model_path: Optional[str] = None,
+        test_size: float = 0.2,
+    ) -> Dict[str, Any]:
+        """正解ラベル .txt（Label.txt）を読み込み、機械学習モデルを学習して保存する"""
+        records = load_labels_from_txt(label_path=label_path, posts_txt_path=posts_txt_path)
+        clf = KobeSignalMLClassifier()
+        metrics = clf.fit(records, test_size=test_size)
+        save_target = model_path or self.ml_model_path or DEFAULT_ML_MODEL_PATH
+        clf.save(save_target)
+        self.ml_classifier = clf
+        self.ml_model_path = save_target
+        return {
+            "model_path": save_target,
+            "loaded_records": len(records),
+            "metrics": metrics,
+        }
+
+    def predict_with_ml(self, texts: List[str]) -> List[Dict[str, Any]]:
+        """学習済み機械学習モデルでテキスト群を一括推論する"""
+        if self.ml_classifier is None:
+            model_target = self.ml_model_path or DEFAULT_ML_MODEL_PATH
+            self.ml_classifier = KobeSignalMLClassifier.load(model_target)
+        return self.ml_classifier.predict(texts)
+
+    def evaluate_against_label_txt(
+        self,
+        label_path: str = DEFAULT_LABEL_TXT_PATH,
+        posts_txt_path: Optional[str] = None,
+        use_ml_model: bool = True,
+    ) -> Dict[str, Any]:
+        """正解ラベル .txt と学習済み機械学習モデル（または既存判定）の予測結果を比較評価する"""
+        records = [
+            r
+            for r in load_labels_from_txt(label_path=label_path, posts_txt_path=posts_txt_path)
+            if str(r.get("post_text") or "").strip()
+        ]
+        if not records:
+            return {
+                "evaluated_count": 0,
+                "kobe_accuracy": None,
+                "complaint_accuracy": None,
+                "bureau_accuracy": None,
+                "details": [],
+            }
+
+        texts = [str(r["post_text"]) for r in records]
+        ml_preds: List[Dict[str, Any]] = []
+        if use_ml_model:
+            try:
+                ml_preds = self.predict_with_ml(texts)
+            except Exception as e:
+                print(f"⚠️ ML推論評価をスキップしました: {e}", flush=True)
+                ml_preds = []
+
+        kobe_correct = 0
+        complaint_correct = 0
+        bureau_total = 0
+        bureau_correct = 0
+        details: List[Dict[str, Any]] = []
+
+        for idx, rec in enumerate(records):
+            gt_kobe = int(rec.get("is_kobe_issue", 0))
+            gt_complaint = int(rec.get("is_policy_complaint", 0))
+            gt_bureau = rec.get("responsible_bureau")
+
+            ml_item = ml_preds[idx] if idx < len(ml_preds) else {}
+            pred_kobe = int(bool(ml_item.get("ml_is_kobe_pred", False)))
+            pred_complaint = int(bool(ml_item.get("ml_is_complaint_pred", False)))
+            pred_bureau = ml_item.get("ml_responsible_bureau")
+
+            if pred_kobe == gt_kobe:
+                kobe_correct += 1
+            if pred_complaint == gt_complaint:
+                complaint_correct += 1
+            if gt_bureau:
+                bureau_total += 1
+                if pred_bureau == gt_bureau:
+                    bureau_correct += 1
+
+            details.append(
+                {
+                    "id": rec.get("id"),
+                    "gt_is_kobe": gt_kobe,
+                    "pred_is_kobe": pred_kobe,
+                    "gt_is_complaint": gt_complaint,
+                    "pred_is_complaint": pred_complaint,
+                    "gt_bureau": gt_bureau,
+                    "pred_bureau": pred_bureau,
+                    "text": str(rec.get("post_text") or "")[:80],
+                }
+            )
+
+        total = len(records)
+        return {
+            "evaluated_count": total,
+            "kobe_accuracy": round(kobe_correct / total, 3),
+            "complaint_accuracy": round(complaint_correct / total, 3),
+            "bureau_accuracy": round(bureau_correct / bureau_total, 3) if bureau_total > 0 else None,
+            "details": details,
+        }
 
     def _calculate_priority_with_ml(
         self,
@@ -787,6 +1199,15 @@ class IntegratedAnalysisEngine:
         else:
             polarity = "neutral"
 
+        ml_info: Dict[str, Any] = {}
+        if self.ml_classifier is not None:
+            try:
+                ml_preds = self.ml_classifier.predict([clean_text])
+                if ml_preds:
+                    ml_info = ml_preds[0]
+            except Exception:
+                ml_info = {}
+
         return {
             "is_kobe_issue": is_kobe,
             "responsible_entity": entity,
@@ -800,6 +1221,7 @@ class IntegratedAnalysisEngine:
             "category": info.get("category") if is_kobe else None,
             "sentiment_score": round(score, 2),
             "reason": str(info.get("kobe_issue_reason") or ""),
+            "ml_prediction": ml_info or None,
         }
 
     def _emit_progress(
@@ -956,6 +1378,16 @@ class IntegratedAnalysisEngine:
 
                 if candidates_for_gemini:
                     gemini_map = self._classify_batch_with_gemini(candidates_for_gemini)
+                    ml_map: Dict[str, Dict[str, Any]] = {}
+                    if self.ml_classifier is not None:
+                        try:
+                            ml_preds = self.ml_classifier.predict(
+                                [str(p.get("post_text") or "") for p in candidates_for_gemini]
+                            )
+                            for p_item, m_item in zip(candidates_for_gemini, ml_preds):
+                                ml_map[str(p_item.get("id"))] = m_item
+                        except Exception:
+                            ml_map = {}
 
                     for post in candidates_for_gemini:
                         if is_ai_stop_requested():
@@ -969,6 +1401,8 @@ class IntegratedAnalysisEngine:
                         cloud_sentiment_score, sentiment_magnitude = sentiment_by_post_id[post_id]
 
                         gemini_info = gemini_map.get(post_id_key, {})
+                        ml_info = ml_map.get(post_id_key, {})
+
                         responsible_entity = str(gemini_info.get("responsible_entity") or "判定不能").strip()
                         if responsible_entity not in VALID_RESPONSIBLE_ENTITIES:
                             responsible_entity = "判定不能"
@@ -977,6 +1411,11 @@ class IntegratedAnalysisEngine:
                             gemini_info.get("responsible_bureau"),
                             gemini_info.get("responsible_unit"),
                         )
+                        if responsible_bureau is None and ml_info.get("ml_responsible_bureau"):
+                            responsible_bureau, responsible_unit = _normalize_bureau_and_unit(
+                                ml_info.get("ml_responsible_bureau"),
+                                None,
+                            )
 
                         raw_lever = str(gemini_info.get("policy_lever") or "").strip()
                         policy_lever = raw_lever if raw_lever in VALID_POLICY_LEVERS else "施策検討対象"
@@ -989,6 +1428,8 @@ class IntegratedAnalysisEngine:
                         is_valid = bool(gemini_info.get("is_valid", is_kobe_issue))
                         is_policy_usable = bool(gemini_info.get("is_policy_usable", is_kobe_issue))
                         gemini_policy_complaint = bool(gemini_info.get("is_policy_complaint", False))
+                        if ml_info.get("ml_is_complaint_pred") is True:
+                            gemini_policy_complaint = True
                         reason = str(gemini_info.get("kobe_issue_reason") or "").strip()
 
                         raw_polarity = str(gemini_info.get("sentiment_polarity") or "").strip().lower()
@@ -1399,7 +1840,6 @@ class IntegratedAnalysisEngine:
                 k = 1
 
         if k > 1 and not SKLEARN_AVAILABLE:
-            # 簡易フォールバック：上位頻出語をシードとした類似度クラスタリング
             global_counts = Counter()
             tokenized_docs = [_tokenize_for_clustering(d) for d in docs]
             for toks in tokenized_docs:

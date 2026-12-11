@@ -991,6 +991,89 @@ def judge_single_kobe_issue(payload: JudgeTextRequest):
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "単発テキストの精製判定に失敗しました。"))
 
 
+
+# =====================================================================
+# 類似・重複投稿の除外ヘルパー（検索・一覧・履歴表示向け）
+# =====================================================================
+_SIMILARITY_STOP_CHARS_RE = re.compile(r"[\s\W_]+", flags=re.UNICODE)
+_URL_MENTION_HASHTAG_RE = re.compile(r"(https?://\S+|@[\w_]+|#[\w\u3000-\u30ff\u4e00-\u9faf]+)")
+
+
+def _normalize_similarity_text(text: str) -> str:
+    if not text:
+        return ""
+    stripped = _URL_MENTION_HASHTAG_RE.sub(" ", str(text).lower())
+    return _SIMILARITY_STOP_CHARS_RE.sub("", stripped).strip()
+
+
+def _char_bigrams(norm_text: str) -> Set[str]:
+    if not norm_text:
+        return set()
+    if len(norm_text) == 1:
+        return {norm_text}
+    return {norm_text[i : i + 2] for i in range(len(norm_text) - 1)}
+
+
+def _compute_text_similarity(text_a: str, text_b: str) -> float:
+    norm_a = _normalize_similarity_text(text_a)
+    norm_b = _normalize_similarity_text(text_b)
+    if not norm_a or not norm_b:
+        return 0.0
+    if norm_a == norm_b:
+        return 1.0
+
+    shorter, longer = (norm_a, norm_b) if len(norm_a) <= len(norm_b) else (norm_b, norm_a)
+    if len(shorter) >= 8 and shorter in longer:
+        ratio = len(shorter) / len(longer)
+        return 0.92 if ratio >= 0.65 else 0.78
+
+    grams_a = _char_bigrams(norm_a)
+    grams_b = _char_bigrams(norm_b)
+    if not grams_a or not grams_b:
+        return 0.0
+
+    overlap = len(grams_a & grams_b)
+    return (2.0 * overlap) / (len(grams_a) + len(grams_b))
+
+
+def deduplicate_similar_items(
+    items: List[Dict[str, Any]],
+    threshold: float = 0.78,
+) -> List[Dict[str, Any]]:
+    """本文・要約が類似する重複投稿を除外し、代表的な1件のみを残す"""
+    if not isinstance(items, list):
+        return []
+
+    unique_items: List[Dict[str, Any]] = []
+    seen_signatures: List[str] = []
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        combined = " ".join(
+            part
+            for part in [
+                str(item.get("post_text") or item.get("title") or "").strip(),
+                str(item.get("summary") or item.get("ai_summary") or "").strip(),
+            ]
+            if part
+        ).strip()
+        norm_sig = _normalize_similarity_text(combined)
+        if not norm_sig:
+            unique_items.append(item)
+            continue
+
+        is_similar = any(
+            _compute_text_similarity(norm_sig, existing_sig) >= threshold
+            for existing_sig in seen_signatures
+        )
+        if not is_similar:
+            seen_signatures.append(norm_sig)
+            unique_items.append(item)
+
+    return unique_items
+
+
 @app.get("/api/kobe-issues")
 def get_kobe_solvable_issues(
     limit: Optional[int] = Query(default=100, ge=1, le=1000),
@@ -1000,7 +1083,10 @@ def get_kobe_solvable_issues(
     """Webサイト表示用：SNSノイズから精製された「2026年10月現在の神戸市組織に適合するシグナル」のみを返す"""
     try:
         engine = IntegratedAnalysisEngine()
-        issues = engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit)
+        issues = deduplicate_similar_items(
+            engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit),
+            threshold=0.78,
+        )
         return {
             "filter_role": FILTER_ROLE_DESCRIPTION,
             "sampling_note": SAMPLING_NOTE_TEXT,
@@ -1045,7 +1131,7 @@ def get_issues(
         items = engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
         if history_id:
             items = [item for item in items if str(item.get("history_id") or "") == history_id]
-        return items
+        return deduplicate_similar_items(items, threshold=0.78)
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "課題データの取得に失敗しました。"))
 
@@ -1239,6 +1325,7 @@ def search_issues(
                 "priority_score": priority_int,
             })
 
+        posts = deduplicate_similar_items(posts, threshold=0.78)
         history_id = str(uuid.uuid4())[:16]
         try:
             supabase.table("chat_histories").insert({
@@ -1336,7 +1423,11 @@ def create_post(
 def get_posts():
     try:
         response = supabase.table("sns_posts").select("*").order("id", desc=True).execute()
-        return {"posts": response.data}
+        raw_rows = response.data if isinstance(response.data, list) else []
+        rows: List[Dict[str, Any]] = [
+            row for row in raw_rows if isinstance(row, dict)
+        ]
+        return {"posts": deduplicate_similar_items(rows, threshold=0.78)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "投稿一覧の取得に失敗しました。"))
 
@@ -1388,6 +1479,7 @@ def get_history_detail(
         else:
             filtered_posts = posts
 
+        filtered_posts = deduplicate_similar_items(filtered_posts, threshold=0.78)
         return {
             "query": history_data.get("query", ""),
             "results": {"posts": filtered_posts},
