@@ -59,6 +59,132 @@
             color: #202124;
         }
 
+        /* 投稿外：操作できる感情・潜在不満ゲージパネル */
+        .interactive-gauge-panel {
+            background: #f8f9fa;
+            border: 1px solid #dadce0;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 18px;
+        }
+        .interactive-gauge-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .interactive-gauge-heading {
+            font-size: 14px;
+            font-weight: 700;
+            color: #202124 !important;
+        }
+        .zone-preset-btns {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .preset-btn {
+            background: #ffffff;
+            color: #1a73e8 !important;
+            border: 1px solid #1a73e8;
+            border-radius: 6px;
+            padding: 4px 9px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s;
+        }
+        .preset-btn:hover {
+            background: #e8f0fe;
+        }
+        .preset-btn.secondary {
+            color: #5f6368 !important;
+            border-color: #dadce0;
+        }
+        .preset-btn.secondary:hover {
+            background: #f1f3f4;
+        }
+        .slider-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .slider-box {
+            background: #ffffff;
+            border: 1px solid #e0e3e7;
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .slider-label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+        .slider-value {
+            font-weight: 700;
+            color: #1a73e8 !important;
+        }
+        .range-slider {
+            width: 100%;
+            accent-color: #1a73e8;
+            cursor: pointer;
+            margin: 0;
+        }
+        .band-preview-bar {
+            position: relative;
+            height: 12px;
+            border-radius: 999px;
+            background: #e8eaed;
+            overflow: hidden;
+            margin: 6px 0 10px;
+            border: 1px solid #dadce0;
+        }
+        .band-preview-active {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            background: linear-gradient(90deg, #f9ab00, #1a73e8);
+            transition: left 0.12s ease, width 0.12s ease;
+        }
+        .observation-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .obs-chip {
+            background: #ffffff;
+            border: 1px solid #dadce0;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 12px;
+        }
+        .obs-keywords {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 12px;
+        }
+        .obs-kw-pill {
+            background: #e8f0fe;
+            color: #1967d2 !important;
+            border: 1px solid #c2d7fa;
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .obs-kw-pill:hover {
+            background: #d2e3fc;
+        }
+
         .post-item {
             padding: 16px 0;
             margin-bottom: 16px;
@@ -83,6 +209,174 @@
             word-break: break-word;
             white-space: pre-wrap;
         }
+
+        /* サイレントマジョリティ／建設的不満ゾーン ゲージバー */
+        .sentiment-gauge-box {
+            margin: 8px 0 10px;
+            padding: 12px 14px 10px;
+            background: #ffffff;
+            border: 1px solid #e0e3e7;
+            border-radius: 10px;
+            cursor: default;
+        }
+        .gauge-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .gauge-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #5f6368 !important;
+        }
+        .gauge-status-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .gauge-status-badge.in-zone {
+            background: #fef7e0;
+            color: #b06000 !important;
+            border: 1px solid #f9ab00;
+        }
+        .gauge-status-badge.out-zone {
+            background: #f1f3f4;
+            color: #5f6368 !important;
+            border: 1px solid #dadce0;
+        }
+        .gauge-polarity-labels {
+            position: relative;
+            height: 16px;
+            font-size: 10px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        .gauge-polarity-labels .lbl-neg {
+            position: absolute;
+            left: 16%;
+            transform: translateX(-50%);
+            color: #d93025 !important;
+        }
+        .gauge-polarity-labels .lbl-neu {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #5f6368 !important;
+        }
+        .gauge-polarity-labels .lbl-pos {
+            position: absolute;
+            left: 78%;
+            transform: translateX(-50%);
+            color: #188038 !important;
+        }
+        .gauge-track-wrapper {
+            position: relative;
+            padding: 6px 0;
+        }
+        .gauge-track {
+            position: relative;
+            height: 12px;
+            border-radius: 999px;
+            display: flex;
+            overflow: visible;
+            background: #dadce0;
+        }
+        .gauge-seg-strong-neg {
+            width: 15%;
+            height: 100%;
+            background: #e06666;
+            border-radius: 999px 0 0 999px;
+        }
+        .gauge-seg-silent-zone {
+            width: 27.5%;
+            height: 14px;
+            margin-top: -1px;
+            background: #ffd966;
+            border: 1.5px solid #b45f06;
+            border-radius: 4px;
+            box-sizing: border-box;
+            z-index: 2;
+        }
+        .gauge-seg-neutral-left {
+            width: 7.5%;
+            height: 100%;
+            background: #b7b7b7;
+        }
+        .gauge-seg-neutral-right {
+            width: 10%;
+            height: 100%;
+            background: #b7b7b7;
+        }
+        .gauge-seg-pos {
+            width: 40%;
+            height: 100%;
+            background: #57bb8a;
+            border-radius: 0 999px 999px 0;
+        }
+        .gauge-marker {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #1a73e8;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+            z-index: 4;
+        }
+        .gauge-marker-tag {
+            position: absolute;
+            top: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1a73e8;
+            color: #ffffff !important;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 1px 5px;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+        .gauge-ticks {
+            position: relative;
+            height: 15px;
+            font-size: 10px;
+            color: #5f6368 !important;
+            margin-top: 2px;
+        }
+        .gauge-ticks span {
+            position: absolute;
+            transform: translateX(-50%);
+            color: #5f6368 !important;
+        }
+        .gauge-zone-caption {
+            margin-top: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .gauge-zone-pill {
+            display: inline-block;
+            background: #fff2cc;
+            border: 1px solid #d6b656;
+            color: #7f6000 !important;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 10px;
+            border-radius: 6px;
+        }
+        .gauge-zone-note {
+            font-size: 11px;
+            color: #5f6368 !important;
+        }
+
         .post-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: #1a73e8; flex-wrap: wrap; gap: 6px; }
         .like-badge { background: rgba(26, 115, 232, 0.1); padding: 3px 8px; border-radius: 12px; color: #1a73e8; font-weight: 500; }
         .date-badge { color: #5f6368 !important; font-size: 11px; font-weight: 500; }
@@ -140,8 +434,8 @@
             to { opacity: 1; transform: translateY(0); }
         }
         @keyframes expandDown {
-            from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
-            to { opacity: 1; max-height: 350px; padding: 15px; }
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
         }
     </style>
 </head>
@@ -192,11 +486,17 @@ const API_BASE_URL = '';
 
 let currentPosts = [];
 let currentQueryTitle = "";
+let currentTabState = 'all';
 let customTags = ['神戸市', '三宮', '不満', '道路'];
 let currentHistoryId = null;
 let isSearching = false;
 let isCollecting = false;
 let isRunningAi = false;
+
+/* 投稿外ゲージバー操作用の状態 */
+let gaugeMinScore = -1.0;
+let gaugeMaxScore = 1.0;
+let gaugeMinLikes = 0;
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -271,8 +571,9 @@ async function executeSearch() {
         currentQueryTitle = data.query || query;
         currentPosts = data.results && data.results.posts ? data.results.posts : (data.posts || []);
         currentHistoryId = data.history_id || '';
+        currentTabState = 'all';
 
-        renderPostsContainer(currentQueryTitle, currentPosts, 'all', currentHistoryId);
+        renderPostsContainer(currentQueryTitle, currentPosts, currentTabState, currentHistoryId);
 
         input.value = '';
         const displayArea = document.getElementById('mainDisplayArea');
@@ -380,6 +681,274 @@ function renderHashtags(text) {
             return `<span onclick="event.stopPropagation(); addTagToSearch('${safeJs}')" style="background: rgba(26,115,232,0.1); color: #1a73e8; padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid rgba(26,115,232,0.2);">${safeText}</span>`;
         }).join('') +
         '</div>';
+}
+
+function renderSilentMajorityGauge(rawScore) {
+    if (rawScore === undefined || rawScore === null || rawScore === '') {
+        return '';
+    }
+    const score = parseFloat(rawScore);
+    if (Number.isNaN(score)) {
+        return '';
+    }
+
+    const clamped = Math.max(-1.0, Math.min(1.0, score));
+    const percent = ((clamped + 1.0) / 2.0) * 100;
+    const isConstructiveZone = clamped >= -0.70 && clamped <= -0.15;
+
+    const statusBadge = isConstructiveZone
+        ? `<span class="gauge-status-badge in-zone">建設的不満ゾーン（サイレントマジョリティ潜在不満帯）に該当</span>`
+        : `<span class="gauge-status-badge out-zone">建設的不満ゾーン外（スコア: ${clamped.toFixed(2)}）</span>`;
+
+    return `
+        <div class="sentiment-gauge-box" onclick="event.stopPropagation()">
+            <div class="gauge-header">
+                <span class="gauge-title">感情スコア・潜在不満（サイレントマジョリティ）ゲージ</span>
+                ${statusBadge}
+            </div>
+            <div class="gauge-polarity-labels">
+                <span class="lbl-neg">ネガティブ</span>
+                <span class="lbl-neu">中立</span>
+                <span class="lbl-pos">ポジティブ</span>
+            </div>
+            <div class="gauge-track-wrapper">
+                <div class="gauge-track">
+                    <div class="gauge-seg-strong-neg"></div>
+                    <div class="gauge-seg-silent-zone" title="建設的不満ゾーン (-0.70 〜 -0.15)"></div>
+                    <div class="gauge-seg-neutral-left"></div>
+                    <div class="gauge-seg-neutral-right"></div>
+                    <div class="gauge-seg-pos"></div>
+                    <div class="gauge-marker" style="left: ${percent.toFixed(1)}%;">
+                        <span class="gauge-marker-tag">${clamped.toFixed(2)}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="gauge-ticks">
+                <span style="left: 1.5%;">-1.0</span>
+                <span style="left: 15%;">-0.7</span>
+                <span style="left: 42.5%;">-0.15</span>
+                <span style="left: 50%;">0</span>
+                <span style="left: 98.5%;">+1.0</span>
+            </div>
+            <div class="gauge-zone-caption">
+                <span class="gauge-zone-pill">建設的不満ゾーン（-0.70 〜 -0.15）</span>
+                <span class="gauge-zone-note">目的：改善につながる可能性のある日常の困りごとを抽出</span>
+            </div>
+        </div>
+    `;
+}
+
+function getFilteredPostsByGauge(posts) {
+    if (!Array.isArray(posts)) return [];
+    return posts.filter(post => {
+        const likesNum = Number(post.likes ?? post.likes_count) || 0;
+        if (likesNum < gaugeMinLikes) return false;
+
+        if (post.sentiment_score !== undefined && post.sentiment_score !== null && post.sentiment_score !== '') {
+            const s = parseFloat(post.sentiment_score);
+            if (!Number.isNaN(s)) {
+                const clamped = Math.max(-1.0, Math.min(1.0, s));
+                if (clamped < gaugeMinScore || clamped > gaugeMaxScore) return false;
+            }
+        }
+        return true;
+    });
+}
+
+function extractTopObservationKeywords(posts, topN = 6) {
+    const stopWords = new Set([
+        '神戸', '神戸市', 'こと', 'もの', 'ため', 'よう', 'これ', 'それ', 'あれ',
+        'ここ', 'そこ', 'ない', 'ある', 'する', 'した', 'して', 'いる', 'なる',
+        'から', 'まで', 'より', 'など', 'です', 'ます', 'だっ', 'って', 'ので'
+    ]);
+    const freq = new Map();
+
+    posts.forEach(post => {
+        const txt = `${post.summary || ''} ${post.post_text || post.title || ''}`;
+        const cleaned = txt.replace(/https?:\/\/\S+|@\w+|#[\w\u3000-\u30ff\u4e00-\u9faf]+/g, ' ');
+        const tokens = cleaned.match(/[A-Za-z0-9_]{2,}|[\u4e00-\u9faf]{2,}|[\u30a0-\u30ff]{2,}/g) || [];
+        tokens.forEach(tok => {
+            if (!stopWords.has(tok) && tok.length >= 2) {
+                freq.set(tok, (freq.get(tok) || 0) + 1);
+            }
+        });
+    });
+
+    return Array.from(freq.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, topN);
+}
+
+function applyGaugePreset(preset) {
+    if (preset === 'constructive') {
+        gaugeMinScore = -0.70;
+        gaugeMaxScore = -0.15;
+    } else if (preset === 'negative') {
+        gaugeMinScore = -1.00;
+        gaugeMaxScore = -0.15;
+    } else if (preset === 'positive') {
+        gaugeMinScore = 0.20;
+        gaugeMaxScore = 1.00;
+    } else {
+        gaugeMinScore = -1.00;
+        gaugeMaxScore = 1.00;
+        gaugeMinLikes = 0;
+    }
+    refreshFilteredListView();
+}
+
+function onGaugeSliderChange() {
+    const minEl = document.getElementById('gaugeMinScoreInput');
+    const maxEl = document.getElementById('gaugeMaxScoreInput');
+    const likesEl = document.getElementById('gaugeMinLikesInput');
+
+    if (minEl && maxEl) {
+        let minVal = parseFloat(minEl.value);
+        let maxVal = parseFloat(maxEl.value);
+        if (minVal > maxVal) {
+            const temp = minVal;
+            minVal = maxVal;
+            maxVal = temp;
+        }
+        gaugeMinScore = Math.max(-1.0, Math.min(1.0, Number(minVal.toFixed(2))));
+        gaugeMaxScore = Math.max(-1.0, Math.min(1.0, Number(maxVal.toFixed(2))));
+    }
+    if (likesEl) {
+        gaugeMinLikes = Math.max(0, parseInt(likesEl.value, 10) || 0);
+    }
+    refreshFilteredListView();
+}
+
+function refreshFilteredListView() {
+    const listSlot = document.getElementById('filteredPostsSlot');
+    const statsSlot = document.getElementById('gaugeObservationSlot');
+    const bandEl = document.getElementById('bandPreviewActiveBar');
+    const minValEl = document.getElementById('gaugeMinScoreVal');
+    const maxValEl = document.getElementById('gaugeMaxScoreVal');
+    const likesValEl = document.getElementById('gaugeMinLikesVal');
+    const minInputEl = document.getElementById('gaugeMinScoreInput');
+    const maxInputEl = document.getElementById('gaugeMaxScoreInput');
+    const likesInputEl = document.getElementById('gaugeMinLikesInput');
+
+    if (minValEl) minValEl.textContent = gaugeMinScore.toFixed(2);
+    if (maxValEl) maxValEl.textContent = gaugeMaxScore.toFixed(2);
+    if (likesValEl) likesValEl.textContent = `${gaugeMinLikes}以上`;
+    if (minInputEl) minInputEl.value = gaugeMinScore.toFixed(2);
+    if (maxInputEl) maxInputEl.value = gaugeMaxScore.toFixed(2);
+    if (likesInputEl) likesInputEl.value = String(gaugeMinLikes);
+
+    if (bandEl) {
+        const leftPct = ((gaugeMinScore + 1.0) / 2.0) * 100;
+        const widthPct = Math.max(1, ((gaugeMaxScore - gaugeMinScore) / 2.0) * 100);
+        bandEl.style.left = `${leftPct.toFixed(1)}%`;
+        bandEl.style.width = `${widthPct.toFixed(1)}%`;
+    }
+
+    const filtered = getFilteredPostsByGauge(currentPosts);
+
+    if (statsSlot) {
+        let totalLikes = 0;
+        let scoreSum = 0;
+        let scoreCnt = 0;
+        let zoneCnt = 0;
+
+        filtered.forEach(p => {
+            totalLikes += Number(p.likes ?? p.likes_count) || 0;
+            if (p.sentiment_score !== undefined && p.sentiment_score !== null && p.sentiment_score !== '') {
+                const s = parseFloat(p.sentiment_score);
+                if (!Number.isNaN(s)) {
+                    scoreSum += s;
+                    scoreCnt += 1;
+                    if (s >= -0.70 && s <= -0.15) zoneCnt += 1;
+                }
+            }
+        });
+
+        const avgScoreText = scoreCnt > 0 ? (scoreSum / scoreCnt).toFixed(2) : '-';
+        const topKeywords = extractTopObservationKeywords(filtered, 6);
+        const kwHtml = topKeywords.length > 0
+            ? topKeywords.map(([w, c]) => {
+                const safeW = escapeHtml(w);
+                const safeJsW = escapeJsSingleQuote(w);
+                return `<span class="obs-kw-pill" onclick="addTagToSearch('${safeJsW}')">${safeW} (${c})</span>`;
+            }).join('')
+            : `<span style="color:#5f6368; font-size:11px;">抽出できる語句なし</span>`;
+
+        statsSlot.innerHTML = `
+            <div class="observation-stats">
+                <div class="obs-chip">観察対象: <strong>${filtered.length}</strong> / ${currentPosts.length}件</div>
+                <div class="obs-chip">建設的不満帯(-0.70〜-0.15): <strong>${zoneCnt}</strong>件</div>
+                <div class="obs-chip">平均スコア: <strong>${avgScoreText}</strong></div>
+                <div class="obs-chip">合計いいね: <strong>${totalLikes}</strong></div>
+            </div>
+            <div class="obs-keywords">
+                <span style="font-weight:700; color:#202124;">このゲージ帯で多い語:</span>
+                ${kwHtml}
+            </div>
+        `;
+    }
+
+    if (listSlot) {
+        listSlot.innerHTML = buildPostsItemsHtml(filtered);
+    }
+}
+
+function buildPostsItemsHtml(posts) {
+    if (!posts || posts.length === 0) {
+        return `<p style="color:#666; font-size:13px; padding: 10px 0;">現在のゲージ条件に一致する投稿データが見つかりませんでした。</p>`;
+    }
+
+    return posts.map((post) => {
+        const summaryText = escapeHtml(post.summary || "要約なし");
+        const rawOriginalText = post.post_text || post.title || (post.summary || "要約なし");
+        const originalText = escapeHtml(rawOriginalText);
+        const gaugeHtml = renderSilentMajorityGauge(post.sentiment_score);
+        const tagsHtml = renderHashtags(rawOriginalText);
+        const safePostId = escapeJsSingleQuote(post.id ?? '');
+        const likesNum = Number(post.likes ?? post.likes_count) || 0;
+
+        let dateStr = '';
+        if (post.collected_at) {
+            const dateObj = new Date(post.collected_at);
+            if (!Number.isNaN(dateObj.getTime())) {
+                dateStr = `<span class="date-badge"> 🕒 ${escapeHtml(dateObj.toLocaleString())}</span>`;
+            }
+        }
+
+        let sentimentBadge = '';
+        if (post.sentiment_score !== undefined && post.sentiment_score !== null) {
+            const sScore = parseFloat(post.sentiment_score);
+            if (!Number.isNaN(sScore)) {
+                let sColor = '#1a73e8';
+                let sText = '中立';
+
+                if (sScore > 0) {
+                    sColor = '#137333';
+                    sText = `ポジティブ (${sScore.toFixed(2)})`;
+                } else if (sScore < 0) {
+                    sColor = '#c5221f';
+                    sText = `ネガティブ (${sScore.toFixed(2)})`;
+                }
+                sentimentBadge = `<span style="background: rgba(0,0,0,0.05); color: ${sColor}; border: 1px solid ${sColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${escapeHtml(sText)}</span>`;
+            }
+        }
+
+        return `
+            <div class="post-item">
+                <div class="post-header" onclick="toggleLogicTree(this, '${safePostId}')">
+                    <div class="post-summary"> ${summaryText}</div>
+                    <div class="post-original">${originalText}</div>
+                    ${gaugeHtml}
+                    ${tagsHtml}
+                    <div class="post-footer">
+                        <span class="like-badge">❤ ${likesNum} いいね</span>
+                        ${sentimentBadge}
+                        ${dateStr}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 async function triggerXCollection() {
@@ -509,7 +1078,11 @@ function startNewSearch() {
 
     const input = document.getElementById('searchInput');
     if (input) input.value = '';
+    currentPosts = [];
     currentHistoryId = null;
+    gaugeMinScore = -1.0;
+    gaugeMaxScore = 1.0;
+    gaugeMinLikes = 0;
     if (window.innerWidth <= 768) {
         toggleSidebar();
     }
@@ -527,7 +1100,9 @@ async function switchSentimentTab(sentimentType) {
         const data = await response.json();
         const posts = data.results && data.results.posts ? data.results.posts : [];
 
-        renderPostsContainer(currentQueryTitle, posts, sentimentType, currentHistoryId);
+        currentPosts = posts;
+        currentTabState = sentimentType;
+        renderPostsContainer(currentQueryTitle, currentPosts, currentTabState, currentHistoryId);
     } catch (error) {
         console.error("感情タブ切り替えエラー:", error);
         alert("感情別のデータ切り替えに失敗しました。");
@@ -539,72 +1114,68 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
     if (!displayArea) return;
     displayArea.style.justifyContent = 'flex-start';
 
-    let postsHtml = '';
-    if (!posts || posts.length === 0) {
-        postsHtml = `<p style="color:#666; font-size:13px; padding: 10px 0;">該当する投稿データが見つかりませんでした。</p>`;
-    } else {
-        posts.forEach((post) => {
-            const summaryText = escapeHtml(post.summary || "要約なし");
-            const rawOriginalText = post.post_text || post.title || (post.summary || "要約なし");
-            const originalText = escapeHtml(rawOriginalText);
-            const tagsHtml = renderHashtags(rawOriginalText);
-            const safePostId = escapeJsSingleQuote(post.id ?? '');
-            const likesNum = Number(post.likes) || 0;
+    currentPosts = Array.isArray(posts) ? posts : [];
+    currentTabState = currentTab;
 
-            let dateStr = '';
-            if (post.collected_at) {
-                const dateObj = new Date(post.collected_at);
-                if (!Number.isNaN(dateObj.getTime())) {
-                    dateStr = `<span class="date-badge"> 🕒 ${escapeHtml(dateObj.toLocaleString())}</span>`;
-                }
-            }
-
-            let sentimentBadge = '';
-            if (post.sentiment_score !== undefined && post.sentiment_score !== null) {
-                const sScore = parseFloat(post.sentiment_score);
-                if (!Number.isNaN(sScore)) {
-                    let sColor = '#1a73e8';
-                    let sText = '中立';
-
-                    if (sScore > 0) {
-                        sColor = '#137333';
-                        sText = `ポジティブ (${sScore.toFixed(2)})`;
-                    } else if (sScore < 0) {
-                        sColor = '#c5221f';
-                        sText = `ネガティブ (${sScore.toFixed(2)})`;
-                    }
-                    sentimentBadge = `<span style="background: rgba(0,0,0,0.05); color: ${sColor}; border: 1px solid ${sColor}; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${escapeHtml(sText)}</span>`;
-                }
-            }
-
-            postsHtml += `
-                <div class="post-item">
-                    <div class="post-header" onclick="toggleLogicTree(this, '${safePostId}')">
-                        <div class="post-summary"> ${summaryText}</div>
-                        <div class="post-original">${originalText}</div>
-                        ${tagsHtml}
-                        <div class="post-footer">
-                            <span class="like-badge">❤ ${likesNum} いいね</span>
-                            ${sentimentBadge}
-                            ${dateStr}
-                        </div>
-                    </div>
-                </div>
-            `;
-        });
-    }
+    const initialLeft = (((gaugeMinScore + 1.0) / 2.0) * 100).toFixed(1);
+    const initialWidth = Math.max(1, (((gaugeMaxScore - gaugeMinScore) / 2.0) * 100)).toFixed(1);
 
     displayArea.innerHTML = `
         <div class="analysis-card" style="width: 100%; box-sizing: border-box;">
-            <div style="display: flex; gap: 6px; margin-bottom: 16px;">
+            <div style="display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap;">
                 <button onclick="switchSentimentTab('all')" style="background: ${currentTab === 'all' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'all' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'all' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'all' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">すべて</button>
                 <button onclick="switchSentimentTab('positive')" style="background: ${currentTab === 'positive' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'positive' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'positive' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'positive' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">ポジティブ</button>
                 <button onclick="switchSentimentTab('neutral')" style="background: ${currentTab === 'neutral' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'neutral' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'neutral' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'neutral' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">中立</button>
                 <button onclick="switchSentimentTab('negative')" style="background: ${currentTab === 'negative' ? '#1a73e8' : '#f1f3f4'}; color: ${currentTab === 'negative' ? '#ffffff' : '#202124'}; font-weight: ${currentTab === 'negative' ? 'bold' : 'normal'}; border: 1px solid ${currentTab === 'negative' ? '#1a73e8' : '#dadce0'}; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;">ネガティブ</button>
             </div>
-            ${postsHtml}
+
+            <div class="interactive-gauge-panel" onclick="event.stopPropagation()">
+                <div class="interactive-gauge-top">
+                    <span class="interactive-gauge-heading">🎛 ゲージバー操作で投稿傾向を観察</span>
+                    <div class="zone-preset-btns">
+                        <button type="button" class="preset-btn" onclick="applyGaugePreset('constructive')">建設的不満帯 (-0.70〜-0.15)</button>
+                        <button type="button" class="preset-btn secondary" onclick="applyGaugePreset('negative')">ネガティブ寄り</button>
+                        <button type="button" class="preset-btn secondary" onclick="applyGaugePreset('positive')">ポジティブ寄り</button>
+                        <button type="button" class="preset-btn secondary" onclick="applyGaugePreset('reset')">リセット</button>
+                    </div>
+                </div>
+
+                <div class="band-preview-bar" title="選択中の感情スコア帯域 (-1.00 〜 +1.00)">
+                    <div id="bandPreviewActiveBar" class="band-preview-active" style="left: ${initialLeft}%; width: ${initialWidth}%;"></div>
+                </div>
+
+                <div class="slider-grid">
+                    <div class="slider-box">
+                        <div class="slider-label-row">
+                            <span>感情スコア 下限</span>
+                            <span id="gaugeMinScoreVal" class="slider-value">${gaugeMinScore.toFixed(2)}</span>
+                        </div>
+                        <input id="gaugeMinScoreInput" type="range" min="-1" max="1" step="0.05" value="${gaugeMinScore}" class="range-slider" oninput="onGaugeSliderChange()">
+                    </div>
+                    <div class="slider-box">
+                        <div class="slider-label-row">
+                            <span>感情スコア 上限</span>
+                            <span id="gaugeMaxScoreVal" class="slider-value">${gaugeMaxScore.toFixed(2)}</span>
+                        </div>
+                        <input id="gaugeMaxScoreInput" type="range" min="-1" max="1" step="0.05" value="${gaugeMaxScore}" class="range-slider" oninput="onGaugeSliderChange()">
+                    </div>
+                    <div class="slider-box">
+                        <div class="slider-label-row">
+                            <span>いいね数（声なき賛同）</span>
+                            <span id="gaugeMinLikesVal" class="slider-value">${gaugeMinLikes}以上</span>
+                        </div>
+                        <input id="gaugeMinLikesInput" type="range" min="0" max="100" step="1" value="${gaugeMinLikes}" class="range-slider" oninput="onGaugeSliderChange()">
+                    </div>
+                </div>
+
+                <div id="gaugeObservationSlot"></div>
+            </div>
+
+            <div id="filteredPostsSlot"></div>
         </div>
     `;
+
+    refreshFilteredListView();
 }
 
 async function renderSimpleTree(container, postId) {

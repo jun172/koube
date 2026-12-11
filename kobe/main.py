@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 from supabase import Client
 
-from ai import IntegratedAnalysisEngine
+from ai import KOBE_ORG_STRUCTURE, IntegratedAnalysisEngine
 from database import get_supabase_admin_client, get_supabase_client
 from stop_flag import request_stop_ai, request_stop_x
 from x import *
@@ -29,6 +29,17 @@ try:
     import redis  # type: ignore
 except ImportError:
     redis = None
+
+
+# =====================================================================
+# システム定義（精製フィルター位置づけ・前提注記）
+# =====================================================================
+FILTER_ROLE_DESCRIPTION = (
+    "精製フィルター（SNSノイズから神戸市2026年10月組織の施策対応可能シグナルを抽出）"
+)
+SAMPLING_NOTE_TEXT = (
+    "SNS投稿から抽出された初期シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではありません。"
+)
 
 
 # =====================================================================
@@ -579,8 +590,11 @@ ids_engine = IDSEngine(
 
 app = FastAPI(
     title="Unmute City Backend",
-    description="SNSから市民の不満や課題を収集・AI分析し、ロジックツリーを生成するAPI",
-    version="1.0.0",
+    description=(
+        "ノイズだらけのSNS投稿を、2026年10月現在の神戸市組織と施策レバーに照らして"
+        "「行政がすぐ扱える初期シグナル」へ精製するフィルターAPI"
+    ),
+    version="1.1.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -701,6 +715,10 @@ class SignupSchema(StrictBaseModel):
 class PostCreate(StrictBaseModel):
     post_text: str = Field(..., min_length=1, max_length=5000)
     platform: str = Field(default="WebDashboard", min_length=1, max_length=50)
+
+
+class JudgeTextRequest(StrictBaseModel):
+    text: str = Field(..., min_length=1, max_length=5000)
 
 
 class PasswordResetSchema(StrictBaseModel):
@@ -911,7 +929,7 @@ def forgot_password(data: PasswordResetRequestSchema):
 
 
 # =====================================================================
-# 分析・データ取得・履歴・キーワード API
+# 分析・精製フィルター・データ取得・履歴・キーワード API
 # =====================================================================
 @app.post("/api/collect")
 async def trigger_collection(
@@ -930,7 +948,7 @@ async def trigger_collection(
         except Exception as e:
             print(f"💥 X収集パイプライン実行エラー: {e}")
 
-        print("=== 【ai.py 連携】収集完了後のAI分析を自動開始（未分析全件対象） ===")
+        print("=== 【ai.py 連携】収集完了後のSNS精製フィルター自動開始（未分析全件対象） ===")
         try:
             ai_engine = IntegratedAnalysisEngine()
             ai_engine.analyze_and_classify_posts(limit=None)
@@ -939,22 +957,95 @@ async def trigger_collection(
 
     background_tasks.add_task(run_pipeline)
     return {
-        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集（最大{target_total}件）とAI分析（全件）を開始しました。",
+        "message": f"タグ ({tags}) を用いた {mode.upper()} 条件でのXデータ収集（最大{target_total}件）とSNS精製フィルター（全件）を開始しました。",
         "tags": tags,
         "mode": mode,
         "target_total": target_total,
     }
 
 
-@app.get("/api/issues")
-def get_issues(history_id: Optional[str] = Query(default=None, max_length=64)):
-    try:
-        query = supabase.table("issue_catalog").select("*")
-        if history_id:
-            query = query.eq("history_id", history_id)
+@app.get("/api/kobe-issues/organizations")
+def get_kobe_organizations():
+    """2026年（令和8年）10月現在の神戸市組織マスタ（局・機関 → 部・課・事業所）を返す"""
+    return {
+        "as_of": "2026-10",
+        "filter_role": FILTER_ROLE_DESCRIPTION,
+        "sampling_note": SAMPLING_NOTE_TEXT,
+        "bureaus": list(KOBE_ORG_STRUCTURE.keys()),
+        "organization_tree": KOBE_ORG_STRUCTURE,
+    }
 
-        response = query.execute()
-        return response.data
+
+@app.post("/api/kobe-issues/judge")
+def judge_single_kobe_issue(payload: JudgeTextRequest):
+    """単発のSNS投稿テキストを精製フィルターに通し、2026年10月神戸市組織の所管局・課に該当するか即座に判定する"""
+    try:
+        engine = IntegratedAnalysisEngine()
+        result = engine.judge_kobe_issue(payload.text)
+        return {
+            "filter_role": FILTER_ROLE_DESCRIPTION,
+            "sampling_note": SAMPLING_NOTE_TEXT,
+            **result,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "単発テキストの精製判定に失敗しました。"))
+
+
+@app.get("/api/kobe-issues")
+def get_kobe_solvable_issues(
+    limit: Optional[int] = Query(default=100, ge=1, le=1000),
+    bureau: Optional[str] = Query(default=None, max_length=60, description="神戸市所管組織名（例: 建設局, 交通局, こども家庭局）"),
+    unit: Optional[str] = Query(default=None, max_length=80, description="担当部・課・支所名（例: 道路管理課, 市バス経営課）"),
+):
+    """Webサイト表示用：SNSノイズから精製された「2026年10月現在の神戸市組織に適合するシグナル」のみを返す"""
+    try:
+        engine = IntegratedAnalysisEngine()
+        issues = engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit)
+        return {
+            "filter_role": FILTER_ROLE_DESCRIPTION,
+            "sampling_note": SAMPLING_NOTE_TEXT,
+            "count": len(issues),
+            "bureau": bureau,
+            "unit": unit,
+            "items": issues,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "神戸市課題シグナルの取得に失敗しました。"))
+
+
+@app.get("/api/kobe-issues/report")
+def get_kobe_solvable_report(
+    limit: Optional[int] = Query(default=None, ge=1, le=2000),
+    bureau: Optional[str] = Query(default=None, max_length=60),
+    unit: Optional[str] = Query(default=None, max_length=80),
+    use_llm_summary: bool = Query(default=True),
+):
+    """Webサイト表示用：精製された神戸市組織適合シグナルのみの集計・政策分析レポートを返す"""
+    try:
+        engine = IntegratedAnalysisEngine()
+        return engine.analyze_policy_complaints(
+            limit=limit,
+            bureau=bureau,
+            unit=unit,
+            use_llm_summary=use_llm_summary,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "神戸市政策レポートの生成に失敗しました。"))
+
+
+@app.get("/api/issues")
+def get_issues(
+    history_id: Optional[str] = Query(default=None, max_length=64),
+    bureau: Optional[str] = Query(default=None, max_length=60),
+    unit: Optional[str] = Query(default=None, max_length=80),
+):
+    """Webサイト表示用：2026年10月現在の神戸市組織に適合する課題シグナルのみを返す"""
+    try:
+        engine = IntegratedAnalysisEngine()
+        items = engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
+        if history_id:
+            items = [item for item in items if str(item.get("history_id") or "") == history_id]
+        return items
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "課題データの取得に失敗しました。"))
 
@@ -1012,6 +1103,7 @@ def get_complaint_analyses():
                 "sns_posts(id, platform, post_text, likes_count, collected_at)"
             )
             .eq("post_type", "policy_complaint")
+            .eq("is_valid_issue", True)
             .order("priority_score", desc=True)
             .execute()
         )
@@ -1087,66 +1179,65 @@ async def delete_page():
 
 # --- キーワード検索 & Web表示用API ---
 @app.get("/api/search")
-def search_issues(q: str = Query(..., min_length=1, max_length=100, description="検索キーワード")):
+def search_issues(
+    q: str = Query(..., min_length=1, max_length=100, description="検索キーワード"),
+    bureau: Optional[str] = Query(default=None, max_length=60),
+    unit: Optional[str] = Query(default=None, max_length=80),
+):
     cleaned_q = q.strip()
     if not cleaned_q:
         raise HTTPException(status_code=400, detail="検索キーワードを入力してください。")
 
     try:
-        response = (
-            supabase.table("issue_catalog")
-            .select(
-                "id, platform, post_text, ai_summary, ward, matched_area, "
-                "main_category, likes_count, collected_at, sentiment_score, total_priority_score"
-            )
-            .ilike("post_text", f"%{cleaned_q}%")
-            .order("collected_at", desc=True)
-            .execute()
-        )
+        engine = IntegratedAnalysisEngine()
+        solvable_items = engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
 
         seen_texts = set()
         posts = []
 
-        if response.data and isinstance(response.data, list):
-            for item in response.data:
-                if not isinstance(item, dict):
-                    continue
+        for item in solvable_items:
+            if not isinstance(item, dict):
+                continue
 
-                raw_text = item.get("post_text")
-                text = str(raw_text).strip() if raw_text is not None else ""
-                if not text or text in seen_texts:
-                    continue
-                seen_texts.add(text)
+            raw_text = item.get("post_text")
+            text = str(raw_text).strip() if raw_text is not None else ""
+            if not text or cleaned_q.lower() not in text.lower():
+                continue
+            if text in seen_texts:
+                continue
+            seen_texts.add(text)
 
-                likes_val = item.get("likes_count")
-                likes_int = int(float(likes_val)) if isinstance(likes_val, (int, float, str)) and str(likes_val).strip() else 0
+            likes_val = item.get("likes_count")
+            likes_int = int(float(likes_val)) if isinstance(likes_val, (int, float, str)) and str(likes_val).strip() else 0
 
-                sentiment_val = item.get("sentiment_score")
-                sentiment_float = float(sentiment_val) if isinstance(sentiment_val, (int, float, str)) and str(sentiment_val).strip() else 0.0
+            sentiment_val = item.get("sentiment_score")
+            sentiment_float = float(sentiment_val) if isinstance(sentiment_val, (int, float, str)) and str(sentiment_val).strip() else 0.0
 
-                priority_val = item.get("total_priority_score")
-                priority_int = int(float(priority_val)) if isinstance(priority_val, (int, float, str)) and str(priority_val).strip() else 0
+            priority_val = item.get("total_priority_score")
+            priority_int = int(float(priority_val)) if isinstance(priority_val, (int, float, str)) and str(priority_val).strip() else 0
 
-                summary_val = item.get("ai_summary")
-                summary_str = str(summary_val).strip() if summary_val else "（要約なし）"
+            summary_val = item.get("ai_summary")
+            summary_str = str(summary_val).strip() if summary_val else "（要約なし）"
 
-                area_val = item.get("matched_area")
-                ward_val = item.get("ward")
-                cat_val = item.get("main_category")
-                plat_val = item.get("platform")
+            area_val = item.get("matched_area")
+            ward_val = item.get("ward")
+            cat_val = item.get("main_category")
+            plat_val = item.get("platform")
 
-                posts.append({
-                    "id": item.get("id"),
-                    "summary": summary_str,
-                    "post_text": text,
-                    "matched_area": str(area_val) if area_val is not None else "",
-                    "ward": str(ward_val) if ward_val is not None else "",
-                    "likes": likes_int,
-                    "topic_key": str(cat_val) if cat_val else (str(plat_val) if plat_val else "X"),
-                    "collected_at": item.get("collected_at"),
-                    "sentiment_score": sentiment_float,
-                    "priority_score": priority_int,
-                })
+            posts.append({
+                "id": item.get("id"),
+                "summary": summary_str,
+                "post_text": text,
+                "matched_area": str(area_val) if area_val is not None else "",
+                "ward": str(ward_val) if ward_val is not None else "",
+                "responsible_bureau": item.get("responsible_bureau"),
+                "responsible_unit": item.get("responsible_unit"),
+                "likes": likes_int,
+                "topic_key": str(cat_val) if cat_val else (str(plat_val) if plat_val else "X"),
+                "collected_at": item.get("collected_at"),
+                "sentiment_score": sentiment_float,
+                "priority_score": priority_int,
+            })
 
         history_id = str(uuid.uuid4())[:16]
         try:
@@ -1158,7 +1249,13 @@ def search_issues(q: str = Query(..., min_length=1, max_length=100, description=
         except Exception as insert_err:
             print(f"History save error: {insert_err}")
 
-        return {"query": cleaned_q, "history_id": history_id, "posts": posts}
+        return {
+            "filter_role": FILTER_ROLE_DESCRIPTION,
+            "sampling_note": SAMPLING_NOTE_TEXT,
+            "query": cleaned_q,
+            "history_id": history_id,
+            "posts": posts,
+        }
 
     except Exception as e:
         print("========== 検索APIエラー発生 ==========")
@@ -1256,7 +1353,10 @@ def run_ai_analysis(
         batch_size=batch_size,
         force_reanalyze=force_reanalyze,
     )
-    return {"status": "started"}
+    return {
+        "status": "started",
+        "filter_role": FILTER_ROLE_DESCRIPTION,
+    }
 
 
 @app.get("/api/history/{history_id}")
@@ -1308,7 +1408,7 @@ def stop_x_collection(_user: Optional[Dict[str, Any]] = Depends(require_authenti
 @app.post("/api/stop-ai")
 def stop_ai_analysis(_user: Optional[Dict[str, Any]] = Depends(require_authenticated_user)):
     request_stop_ai()
-    return {"message": "AI一括解析の中断リクエストを送信しました。"}
+    return {"message": "SNS精製フィルター一括解析の中断リクエストを送信しました。"}
 
 
 @app.get("/api/keywords")
