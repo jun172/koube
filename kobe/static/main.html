@@ -448,8 +448,7 @@
         .post-tag-chip:hover {
             background: #d2e3fc;
         }
-        .post-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; font-size: 12px; color: #1a73e8; flex-wrap: wrap; gap: 6px; }
-        .like-badge { background: rgba(26, 115, 232, 0.1); padding: 3px 8px; border-radius: 12px; color: #1a73e8; font-weight: 500; }
+        .post-footer { display: flex; justify-content: flex-end; align-items: center; margin-top: 2px; font-size: 12px; color: #1a73e8; flex-wrap: wrap; gap: 6px; }
         .date-badge { color: #5f6368 !important; font-size: 11px; font-weight: 500; }
 
         .bottom-input-section { padding: 20px 40px 30px; display: flex; flex-direction: column; align-items: center; gap: 12px; background-color: #ffffff; width: 100%; box-sizing: border-box; border-top: 1px solid #dadce0; }
@@ -648,7 +647,6 @@ let isRunningAi = false;
 
 let gaugeMinScore = -1.0;
 let gaugeMaxScore = 1.0;
-let gaugeMinLikes = 0;
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -885,9 +883,6 @@ function renderSilentMajorityGauge(rawScore) {
 function getFilteredPostsByGauge(posts) {
     const cleanPosts = filterOutPersonalNoiseItems(posts);
     return cleanPosts.filter(post => {
-        const likesNum = Number(post.likes ?? post.likes_count) || 0;
-        if (likesNum < gaugeMinLikes) return false;
-
         if (post.sentiment_score !== undefined && post.sentiment_score !== null && post.sentiment_score !== '') {
             const s = parseFloat(post.sentiment_score);
             if (!Number.isNaN(s)) {
@@ -935,7 +930,6 @@ function applyGaugePreset(preset) {
     } else {
         gaugeMinScore = -1.00;
         gaugeMaxScore = 1.00;
-        gaugeMinLikes = 0;
     }
     refreshFilteredListView();
 }
@@ -943,7 +937,6 @@ function applyGaugePreset(preset) {
 function onGaugeSliderChange() {
     const minEl = document.getElementById('gaugeMinScoreInput');
     const maxEl = document.getElementById('gaugeMaxScoreInput');
-    const likesEl = document.getElementById('gaugeMinLikesInput');
 
     if (minEl && maxEl) {
         let minVal = parseFloat(minEl.value);
@@ -956,9 +949,6 @@ function onGaugeSliderChange() {
         gaugeMinScore = Math.max(-1.0, Math.min(1.0, Number(minVal.toFixed(2))));
         gaugeMaxScore = Math.max(-1.0, Math.min(1.0, Number(maxVal.toFixed(2))));
     }
-    if (likesEl) {
-        gaugeMinLikes = Math.max(0, parseInt(likesEl.value, 10) || 0);
-    }
     refreshFilteredListView();
 }
 
@@ -968,10 +958,8 @@ function refreshFilteredListView() {
     const bandEl = document.getElementById('bandPreviewActiveBar');
     const minValEl = document.getElementById('gaugeMinScoreVal');
     const maxValEl = document.getElementById('gaugeMaxScoreVal');
-    const likesValEl = document.getElementById('gaugeMinLikesVal');
     const minInputEl = document.getElementById('gaugeMinScoreInput');
     const maxInputEl = document.getElementById('gaugeMaxScoreInput');
-    const likesInputEl = document.getElementById('gaugeMinLikesInput');
 
     if (minValEl) {
         minValEl.textContent = gaugeMinScore.toFixed(2);
@@ -981,10 +969,8 @@ function refreshFilteredListView() {
         maxValEl.textContent = gaugeMaxScore.toFixed(2);
         maxValEl.classList.toggle('neg-val', gaugeMaxScore <= -0.15);
     }
-    if (likesValEl) likesValEl.textContent = `${gaugeMinLikes}以上`;
     if (minInputEl) minInputEl.value = gaugeMinScore.toFixed(2);
     if (maxInputEl) maxInputEl.value = gaugeMaxScore.toFixed(2);
-    if (likesInputEl) likesInputEl.value = String(gaugeMinLikes);
 
     if (bandEl) {
         const leftPct = ((gaugeMinScore + 1.0) / 2.0) * 100;
@@ -1024,13 +1010,11 @@ function refreshFilteredListView() {
     const filtered = getFilteredPostsByGauge(baseCleanPosts);
 
     if (statsSlot) {
-        let totalLikes = 0;
         let scoreSum = 0;
         let scoreCnt = 0;
         let zoneCnt = 0;
 
         filtered.forEach(p => {
-            totalLikes += Number(p.likes ?? p.likes_count) || 0;
             if (p.sentiment_score !== undefined && p.sentiment_score !== null && p.sentiment_score !== '') {
                 const s = parseFloat(p.sentiment_score);
                 if (!Number.isNaN(s)) {
@@ -1047,7 +1031,6 @@ function refreshFilteredListView() {
                 <div class="obs-chip">観察対象: <strong>${filtered.length}</strong> / ${baseCleanPosts.length}件</div>
                 <div class="obs-chip">対象帯(-0.50〜-0.30): <strong>${zoneCnt}</strong>件</div>
                 <div class="obs-chip">平均スコア: <strong>${avgScoreText}</strong></div>
-                <div class="obs-chip">合計いいね: <strong>${totalLikes}</strong></div>
             </div>
         `;
     }
@@ -1070,7 +1053,6 @@ function buildPostsItemsHtml(posts) {
         const gaugeHtml = renderSilentMajorityGauge(post.sentiment_score);
         const tagsHtml = renderHashtags(rawOriginalText);
         const safePostId = escapeJsSingleQuote(post.id ?? '');
-        const likesNum = Number(post.likes ?? post.likes_count) || 0;
 
         let dateStr = '';
         if (post.collected_at) {
@@ -1110,10 +1092,7 @@ function buildPostsItemsHtml(posts) {
                     ${csvMatchHtml}
                     ${gaugeHtml}
                     ${tagsHtml}
-                    <div class="post-footer">
-                        <span class="like-badge">❤ ${likesNum} いいね</span>
-                        ${dateStr}
-                    </div>
+                    ${dateStr ? `<div class="post-footer">${dateStr}</div>` : ''}
                 </div>
             </div>
         `;
@@ -1251,7 +1230,6 @@ function startNewSearch() {
     currentHistoryId = null;
     gaugeMinScore = -1.0;
     gaugeMaxScore = 1.0;
-    gaugeMinLikes = 0;
     if (window.innerWidth <= 768) {
         toggleSidebar();
     }
@@ -1323,13 +1301,6 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
                             <span id="gaugeMaxScoreVal" class="slider-value">${gaugeMaxScore.toFixed(2)}</span>
                         </div>
                         <input id="gaugeMaxScoreInput" type="range" min="-1" max="1" step="0.05" value="${gaugeMaxScore}" class="range-slider" oninput="onGaugeSliderChange()">
-                    </div>
-                    <div class="slider-box">
-                        <div class="slider-label-row">
-                            <span>いいね数（声なき賛同）</span>
-                            <span id="gaugeMinLikesVal" class="slider-value">${gaugeMinLikes}以上</span>
-                        </div>
-                        <input id="gaugeMinLikesInput" type="range" min="0" max="100" step="1" value="${gaugeMinLikes}" class="range-slider" oninput="onGaugeSliderChange()">
                     </div>
                 </div>
 

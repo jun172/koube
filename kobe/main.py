@@ -224,7 +224,6 @@ class IPSBlockManager:
 
     @staticmethod
     def _to_positive_int_ttl(ttl_val: Any) -> int:
-        """Redis の ttl() 戻り値（型スタブ上は ResponseT | Awaitable[Any]）を安全に正の int へ変換"""
         if isinstance(ttl_val, bool) or ttl_val is None:
             return 0
         if isinstance(ttl_val, (int, float)):
@@ -468,7 +467,6 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
             or headers_dict.get("x-forwarded-proto", "").lower() == "https"
         )
 
-        # [IPS] 一時ブロック中か確認
         blocked, retry_after = self.ips_manager.is_blocked(client_ip)
         if blocked:
             resp = JSONResponse(
@@ -479,7 +477,6 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
             self._apply_security_headers(resp, is_https)
             return resp
 
-        # [Defense] ボディサイズ上限チェック（413）
         content_length_raw = headers_dict.get("content-length")
         if content_length_raw and content_length_raw.isdigit():
             if int(content_length_raw) > MAX_REQUEST_BODY_BYTES and client_ip not in WHITELIST_IPS:
@@ -487,7 +484,6 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
                 self._apply_security_headers(resp, is_https)
                 return resp
 
-        # [Defense] レート制限（429）
         if not self._check_rate_limit(client_ip):
             write_security_event(
                 SecurityEvent(
@@ -508,7 +504,6 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
             self._apply_security_headers(resp, is_https)
             return resp
 
-        # [WAF] ボディ読み取り＆検査
         body_bytes = await request.body()
         if len(body_bytes) > MAX_REQUEST_BODY_BYTES and client_ip not in WHITELIST_IPS:
             resp = JSONResponse(status_code=413, content={"detail": "Request body too large."})
@@ -547,7 +542,6 @@ class SecurityDefenseMiddleware(BaseHTTPMiddleware):
                 self._apply_security_headers(resp, is_https)
                 return resp
 
-        # [App] 通常のハンドラ実行
         response = await call_next(request)
         self._apply_security_headers(response, is_https)
 
@@ -594,7 +588,7 @@ app = FastAPI(
         "ノイズだらけのSNS投稿を、2026年10月現在の神戸市組織と施策レバーに照らして"
         "「行政がすぐ扱える初期シグナル」へ精製するフィルターAPI"
     ),
-    version="1.2.0",
+    version="1.2.1",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -620,7 +614,6 @@ ENABLE_SIGNUP_PAGE = os.environ.get("ENABLE_SIGNUP_PAGE", "false").lower() == "t
 
 
 def safe_error_detail(exc: Exception, fallback_message: str) -> str:
-    """内部例外詳細やスタックトレースを外部へ漏らさないためのヘルパー"""
     if EXPOSE_ERROR_DETAILS:
         return f"{fallback_message}: {str(exc)}"
     return fallback_message
@@ -645,7 +638,6 @@ def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
 
 
 def _verify_supabase_token(token: str) -> Dict[str, Any]:
-    """Supabase アクセストークンを検証し、ユーザー情報を返す"""
     user_res = supabase.auth.get_user(token)
     authed_user = getattr(user_res, "user", None)
     user_id = getattr(authed_user, "id", None)
@@ -660,10 +652,6 @@ def _verify_supabase_token(token: str) -> Dict[str, Any]:
 def require_authenticated_user(
     authorization: Optional[str] = Header(None),
 ) -> Optional[Dict[str, Any]]:
-    """
-    REQUIRE_AUTH_FOR_SENSITIVE_APIS=true の場合は Supabase Bearer トークンを必須検証する。
-    false の場合でもトークンが付与されていれば検証し、未付与なら既存互換のため通過させる。
-    """
     token = _extract_bearer_token(authorization)
     if not token:
         if REQUIRE_AUTH_FOR_SENSITIVE_APIS:
@@ -753,12 +741,46 @@ class UnblockIPRequest(StrictBaseModel):
 
 
 # =====================================================================
-# テキストノイズ・URL・スパム・重複除外ヘルパー
+# テキストノイズ・URL・ニュース/外部話題・スパム・重複除外ヘルパー
 # =====================================================================
-_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_URL_RE = re.compile(
+    r"(https?://\S+|www\.\S+|t\.co/\S+|youtu\.be/\S+|youtube\.com/\S+)",
+    re.IGNORECASE,
+)
 _MENTION_OR_TAG_RE = re.compile(r"[@＠]\S+|[#＃]\S+")
 _MEANINGFUL_CHAR_RE = re.compile(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]")
-_SPAM_OR_NOISE_KW = (
+
+# ニュース・報道・外部メディア・他地域/外部話題の除外パターン
+_NEWS_AND_EXTERNAL_KW: Tuple[str, ...] = (
+    "【速報】",
+    "速報",
+    "#yahooニュース",
+    "yahooニュース",
+    "#newsdigest",
+    "newsdigest",
+    "@youtube",
+    "youtubeより",
+    "切り抜き",
+    "告発",
+    "緊急告発",
+    "市長選",
+    "知事",
+    "選挙",
+    "期日前投票",
+    "熊本市長選挙",
+    "東大和市議会",
+    "桜井誠",
+    "在特会",
+    "日本第一党",
+)
+
+_NEWS_AND_EXTERNAL_RE = re.compile(
+    r"(【\s*速報\s*】|yahoo\s*ニュース|newsdigest|youtube\.com|youtu\.be|@youtube|"
+    r"市長選|知事選|市議選|衆院選|参院選|期日前投票|切り抜き|告発)",
+    re.IGNORECASE,
+)
+
+_SPAM_OR_NOISE_KW: Tuple[str, ...] = (
     "無料プレゼント",
     "懸賞",
     "rtで応募",
@@ -783,24 +805,68 @@ _SPAM_OR_NOISE_KW = (
     "投資サロン",
     "仮想通貨",
 )
+
 _YAJI_OR_INCIDENT_RE = re.compile(
     r"(逮捕|容疑|胸ぐら|書類送検|元気やないか|働けや|知らんけど)"
 )
 
 
+def _collect_item_text(item: Any) -> str:
+    """dict またはオブジェクトから判定対象テキストをまとめて取り出す"""
+    if isinstance(item, dict):
+        fields = [
+            item.get("post_text"),
+            item.get("text"),
+            item.get("content"),
+            item.get("body"),
+            item.get("title"),
+            item.get("summary"),
+            item.get("ai_summary"),
+            item.get("reason"),
+            item.get("source_type"),
+            item.get("signal_type"),
+        ]
+    else:
+        fields = [
+            getattr(item, "post_text", None),
+            getattr(item, "text", None),
+            getattr(item, "content", None),
+            getattr(item, "body", None),
+            getattr(item, "title", None),
+            getattr(item, "summary", None),
+            getattr(item, "ai_summary", None),
+            getattr(item, "reason", None),
+            getattr(item, "source_type", None),
+            getattr(item, "signal_type", None),
+        ]
+    return "\n".join(str(f).strip() for f in fields if f is not None and str(f).strip())
+
+
 def is_filtered_noise_text(text: str) -> Tuple[bool, str]:
-    """URLを含む投稿やスパム・野次・無意味投稿を弾く（除外なら (True, reason)）"""
+    """URLを含む投稿やニュース・外部話題・スパム・野次・無意味投稿を弾く（除外なら (True, reason)）"""
     raw = str(text or "").strip()
     if not raw:
         return True, "empty_text"
 
+    # 1. URLを含む投稿はすべて除外
     if _URL_RE.search(raw):
         return True, "contains_url"
 
+    # 2. 意味のある文字が極端に少ない投稿を除外
     if len(_MEANINGFUL_CHAR_RE.findall(raw)) < 2:
         return True, "no_meaningful_text"
 
     lowered = raw.lower()
+
+    # 3. ニュース・報道・外部メディア・他地域/外部話題を除外
+    if _NEWS_AND_EXTERNAL_RE.search(raw):
+        return True, "news_or_external_pattern"
+
+    for kw in _NEWS_AND_EXTERNAL_KW:
+        if kw in lowered:
+            return True, f"news_or_external_kw:{kw}"
+
+    # 4. PR / スパム / 野次・事件報道を除外
     if re.search(r"(?<![a-z0-9])pr(?![a-z0-9])", lowered):
         return True, "pr_keyword"
 
@@ -811,11 +877,18 @@ def is_filtered_noise_text(text: str) -> Tuple[bool, str]:
     if _YAJI_OR_INCIDENT_RE.search(raw):
         return True, "incident_or_yaji"
 
+    # 5. ハッシュタグ・メンションのみの投稿を除外
     body_no_tags = _MENTION_OR_TAG_RE.sub("", raw).strip()
     if len(body_no_tags) < 4 and ("#" in raw or "＃" in raw or "@" in raw or "＠" in raw):
         return True, "tag_only_post"
 
     return False, ""
+
+
+def is_excluded_web_item(item: Any) -> Tuple[bool, str]:
+    """Webサイトに表示しない投稿（URLあり / ニュース・外部話題 / ノイズ）なら (True, reason) を返す"""
+    combined = _collect_item_text(item)
+    return is_filtered_noise_text(combined)
 
 
 def _extract_sns_post_text(row: Dict[str, Any]) -> str:
@@ -831,19 +904,36 @@ def _extract_sns_post_text(row: Dict[str, Any]) -> str:
 
 
 def _filter_noise_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """辞書リストからURL・スパム・ノイズ投稿を除外する"""
+    """辞書リストからURL・ニュース/外部話題・スパム・ノイズ投稿を除外する"""
     if not isinstance(items, list):
         return []
     kept: List[Dict[str, Any]] = []
     for item in items:
         if not isinstance(item, dict):
             continue
-        text_val = str(item.get("post_text") or item.get("text") or "").strip()
-        noisy, _ = is_filtered_noise_text(text_val)
+        noisy, _ = is_excluded_web_item(item)
         if noisy:
             continue
         kept.append(item)
     return kept
+
+
+def _sanitize_report_payload(report: Any) -> Any:
+    """レポート辞書内に含まれる投稿リストにもWeb除外・重複除去を適用する"""
+    if not isinstance(report, dict):
+        return report
+
+    sanitized = dict(report)
+    list_keys = ("items", "posts", "complaints", "signals", "entries")
+    for key in list_keys:
+        val = sanitized.get(key)
+        if isinstance(val, list):
+            dict_items = [x for x in val if isinstance(x, dict)]
+            cleaned = deduplicate_similar_items(_filter_noise_items(dict_items), threshold=0.75)
+            sanitized[key] = cleaned
+            if key == "items" and "count" in sanitized and isinstance(sanitized["count"], int):
+                sanitized["count"] = len(cleaned)
+    return sanitized
 
 
 _SIMILARITY_STOP_CHARS_RE = re.compile(r"[\s\W_]+", flags=re.UNICODE)
@@ -1138,7 +1228,6 @@ async def trigger_collection(
 
 @app.get("/api/kobe-issues/organizations")
 def get_kobe_organizations():
-    """2026年（令和8年）10月現在の神戸市組織マスタ（局・機関 → 部・課・事業所）を返す"""
     return {
         "as_of": "2026-10",
         "filter_role": FILTER_ROLE_DESCRIPTION,
@@ -1150,7 +1239,6 @@ def get_kobe_organizations():
 
 @app.post("/api/kobe-issues/judge")
 def judge_single_kobe_issue(payload: JudgeTextRequest):
-    """単発のSNS投稿テキストを精製フィルターに通し、2026年10月神戸市組織の所管局・課に該当するか即座に判定する"""
     try:
         engine = IntegratedAnalysisEngine()
         result = engine.judge_kobe_issue(payload.text)
@@ -1169,7 +1257,7 @@ def get_kobe_solvable_issues(
     bureau: Optional[str] = Query(default=None, max_length=60, description="神戸市所管組織名（例: 建設局, 交通局, こども家庭局）"),
     unit: Optional[str] = Query(default=None, max_length=80, description="担当部・課・支所名（例: 道路管理課, 市バス経営課）"),
 ):
-    """Webサイト表示用：SNSノイズから精製された「2026年10月現在の神戸市組織に適合するシグナル」のみを返す"""
+    """Webサイト表示用：URL・ニュース/外部話題・ノイズを除外した神戸市組織適合シグナルのみを返す"""
     try:
         engine = IntegratedAnalysisEngine()
         raw_items = engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit)
@@ -1193,15 +1281,16 @@ def get_kobe_solvable_report(
     unit: Optional[str] = Query(default=None, max_length=80),
     use_llm_summary: bool = Query(default=True),
 ):
-    """Webサイト表示用：精製された神戸市組織適合シグナルのみの集計・政策分析レポートを返す"""
+    """Webサイト表示用：URL・ニュース/外部話題を除外した集計・政策分析レポートを返す"""
     try:
         engine = IntegratedAnalysisEngine()
-        return engine.analyze_policy_complaints(
+        report = engine.analyze_policy_complaints(
             limit=limit,
             bureau=bureau,
             unit=unit,
             use_llm_summary=use_llm_summary,
         )
+        return _sanitize_report_payload(report)
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "神戸市政策レポートの生成に失敗しました。"))
 
@@ -1212,7 +1301,7 @@ def get_issues(
     bureau: Optional[str] = Query(default=None, max_length=60),
     unit: Optional[str] = Query(default=None, max_length=80),
 ):
-    """Webサイト表示用：2026年10月現在の神戸市組織に適合する課題シグナルのみを返す"""
+    """Webサイト表示用：URL・ニュース/外部話題を除外した課題シグナルのみを返す"""
     try:
         engine = IntegratedAnalysisEngine()
         items = _filter_noise_items(engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit))
@@ -1511,7 +1600,7 @@ def create_post(
     if noisy:
         raise HTTPException(
             status_code=400,
-            detail=f"URLやスパム・ノイズに該当する投稿は登録できません（理由: {noise_reason}）。",
+            detail=f"URLやニュース・外部話題・ノイズに該当する投稿は登録できません（理由: {noise_reason}）。",
         )
     try:
         response = supabase.table("sns_posts").insert({
