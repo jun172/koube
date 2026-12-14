@@ -594,7 +594,7 @@ app = FastAPI(
         "ノイズだらけのSNS投稿を、2026年10月現在の神戸市組織と施策レバーに照らして"
         "「行政がすぐ扱える初期シグナル」へ精製するフィルターAPI"
     ),
-    version="1.1.0",
+    version="1.2.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -616,7 +616,6 @@ RESEND_FROM = os.environ.get(
     "RESEND_FROM_EMAIL",
     "神戸市SNS分析ダッシュボード <info@kobe-city.bid>",
 )
-# 新規アカウント登録画面を公開するかどうか（本番・公開環境は "false" 推奨）
 ENABLE_SIGNUP_PAGE = os.environ.get("ENABLE_SIGNUP_PAGE", "false").lower() == "true"
 
 
@@ -751,6 +750,179 @@ class CollectionRequest(StrictBaseModel):
 
 class UnblockIPRequest(StrictBaseModel):
     ip: str = Field(..., min_length=3, max_length=64)
+
+
+# =====================================================================
+# テキストノイズ・URL・スパム・重複除外ヘルパー
+# =====================================================================
+_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_MENTION_OR_TAG_RE = re.compile(r"[@＠]\S+|[#＃]\S+")
+_MEANINGFUL_CHAR_RE = re.compile(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]")
+_SPAM_OR_NOISE_KW = (
+    "無料プレゼント",
+    "懸賞",
+    "rtで応募",
+    "フォロー＆rt",
+    "フォロー&rt",
+    "副業",
+    "稼げる",
+    "月収",
+    "即日入金",
+    "案件紹介",
+    "アフィリエイト",
+    "クーポンコード",
+    "初回限定",
+    "限定特価",
+    "キャバクラ",
+    "ガールズバー",
+    "風俗",
+    "パチンコ",
+    "オンラインカジノ",
+    "競馬予想",
+    "競艇予想",
+    "投資サロン",
+    "仮想通貨",
+)
+_YAJI_OR_INCIDENT_RE = re.compile(
+    r"(逮捕|容疑|胸ぐら|書類送検|元気やないか|働けや|知らんけど)"
+)
+
+
+def is_filtered_noise_text(text: str) -> Tuple[bool, str]:
+    """URLを含む投稿やスパム・野次・無意味投稿を弾く（除外なら (True, reason)）"""
+    raw = str(text or "").strip()
+    if not raw:
+        return True, "empty_text"
+
+    if _URL_RE.search(raw):
+        return True, "contains_url"
+
+    if len(_MEANINGFUL_CHAR_RE.findall(raw)) < 2:
+        return True, "no_meaningful_text"
+
+    lowered = raw.lower()
+    if re.search(r"(?<![a-z0-9])pr(?![a-z0-9])", lowered):
+        return True, "pr_keyword"
+
+    for kw in _SPAM_OR_NOISE_KW:
+        if kw in lowered:
+            return True, f"spam_kw:{kw}"
+
+    if _YAJI_OR_INCIDENT_RE.search(raw):
+        return True, "incident_or_yaji"
+
+    body_no_tags = _MENTION_OR_TAG_RE.sub("", raw).strip()
+    if len(body_no_tags) < 4 and ("#" in raw or "＃" in raw or "@" in raw or "＠" in raw):
+        return True, "tag_only_post"
+
+    return False, ""
+
+
+def _extract_sns_post_text(row: Dict[str, Any]) -> str:
+    """ai_analysis_results の行から結合された sns_posts の本文を安全に抽出する"""
+    post_obj = row.get("sns_posts")
+    if isinstance(post_obj, dict):
+        return str(post_obj.get("post_text") or "")
+    if isinstance(post_obj, list) and post_obj:
+        first = post_obj[0]
+        if isinstance(first, dict):
+            return str(first.get("post_text") or "")
+    return ""
+
+
+def _filter_noise_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """辞書リストからURL・スパム・ノイズ投稿を除外する"""
+    if not isinstance(items, list):
+        return []
+    kept: List[Dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        text_val = str(item.get("post_text") or item.get("text") or "").strip()
+        noisy, _ = is_filtered_noise_text(text_val)
+        if noisy:
+            continue
+        kept.append(item)
+    return kept
+
+
+_SIMILARITY_STOP_CHARS_RE = re.compile(r"[\s\W_]+", flags=re.UNICODE)
+_URL_MENTION_HASHTAG_RE = re.compile(r"(https?://\S+|@[\w_]+|#[\w\u3000-\u30ff\u4e00-\u9faf]+)")
+
+
+def _normalize_similarity_text(text: str) -> str:
+    if not text:
+        return ""
+    stripped = _URL_MENTION_HASHTAG_RE.sub(" ", str(text).lower())
+    return _SIMILARITY_STOP_CHARS_RE.sub("", stripped).strip()
+
+
+def _char_bigrams(norm_text: str) -> Set[str]:
+    if not norm_text:
+        return set()
+    if len(norm_text) == 1:
+        return {norm_text}
+    return {norm_text[i : i + 2] for i in range(len(norm_text) - 1)}
+
+
+def _compute_text_similarity(text_a: str, text_b: str) -> float:
+    norm_a = _normalize_similarity_text(text_a)
+    norm_b = _normalize_similarity_text(text_b)
+    if not norm_a or not norm_b:
+        return 0.0
+    if norm_a == norm_b:
+        return 1.0
+
+    shorter, longer = (norm_a, norm_b) if len(norm_a) <= len(norm_b) else (norm_b, norm_a)
+    if len(shorter) >= 8 and shorter in longer:
+        ratio = len(shorter) / len(longer)
+        return 0.92 if ratio >= 0.65 else 0.78
+
+    grams_a = _char_bigrams(norm_a)
+    grams_b = _char_bigrams(norm_b)
+    if not grams_a or not grams_b:
+        return 0.0
+
+    overlap = len(grams_a & grams_b)
+    return (2.0 * overlap) / (len(grams_a) + len(grams_b))
+
+
+def deduplicate_similar_items(
+    items: List[Dict[str, Any]],
+    threshold: float = 0.75,
+) -> List[Dict[str, Any]]:
+    """本文・要約が類似する重複投稿を除外し、代表的な1件のみを残す"""
+    if not isinstance(items, list):
+        return []
+
+    unique_items: List[Dict[str, Any]] = []
+    seen_signatures: List[str] = []
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        combined = " ".join(
+            part
+            for part in [
+                str(item.get("post_text") or item.get("title") or "").strip(),
+                str(item.get("summary") or item.get("ai_summary") or "").strip(),
+            ]
+            if part
+        ).strip()
+        norm_sig = _normalize_similarity_text(combined)
+        if not norm_sig:
+            unique_items.append(item)
+            continue
+
+        is_similar = any(
+            _compute_text_similarity(norm_sig, existing_sig) >= threshold
+            for existing_sig in seen_signatures
+        )
+        if not is_similar:
+            seen_signatures.append(norm_sig)
+            unique_items.append(item)
+
+    return unique_items
 
 
 # =====================================================================
@@ -991,89 +1163,6 @@ def judge_single_kobe_issue(payload: JudgeTextRequest):
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "単発テキストの精製判定に失敗しました。"))
 
 
-
-# =====================================================================
-# 類似・重複投稿の除外ヘルパー（検索・一覧・履歴表示向け）
-# =====================================================================
-_SIMILARITY_STOP_CHARS_RE = re.compile(r"[\s\W_]+", flags=re.UNICODE)
-_URL_MENTION_HASHTAG_RE = re.compile(r"(https?://\S+|@[\w_]+|#[\w\u3000-\u30ff\u4e00-\u9faf]+)")
-
-
-def _normalize_similarity_text(text: str) -> str:
-    if not text:
-        return ""
-    stripped = _URL_MENTION_HASHTAG_RE.sub(" ", str(text).lower())
-    return _SIMILARITY_STOP_CHARS_RE.sub("", stripped).strip()
-
-
-def _char_bigrams(norm_text: str) -> Set[str]:
-    if not norm_text:
-        return set()
-    if len(norm_text) == 1:
-        return {norm_text}
-    return {norm_text[i : i + 2] for i in range(len(norm_text) - 1)}
-
-
-def _compute_text_similarity(text_a: str, text_b: str) -> float:
-    norm_a = _normalize_similarity_text(text_a)
-    norm_b = _normalize_similarity_text(text_b)
-    if not norm_a or not norm_b:
-        return 0.0
-    if norm_a == norm_b:
-        return 1.0
-
-    shorter, longer = (norm_a, norm_b) if len(norm_a) <= len(norm_b) else (norm_b, norm_a)
-    if len(shorter) >= 8 and shorter in longer:
-        ratio = len(shorter) / len(longer)
-        return 0.92 if ratio >= 0.65 else 0.78
-
-    grams_a = _char_bigrams(norm_a)
-    grams_b = _char_bigrams(norm_b)
-    if not grams_a or not grams_b:
-        return 0.0
-
-    overlap = len(grams_a & grams_b)
-    return (2.0 * overlap) / (len(grams_a) + len(grams_b))
-
-
-def deduplicate_similar_items(
-    items: List[Dict[str, Any]],
-    threshold: float = 0.78,
-) -> List[Dict[str, Any]]:
-    """本文・要約が類似する重複投稿を除外し、代表的な1件のみを残す"""
-    if not isinstance(items, list):
-        return []
-
-    unique_items: List[Dict[str, Any]] = []
-    seen_signatures: List[str] = []
-
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        combined = " ".join(
-            part
-            for part in [
-                str(item.get("post_text") or item.get("title") or "").strip(),
-                str(item.get("summary") or item.get("ai_summary") or "").strip(),
-            ]
-            if part
-        ).strip()
-        norm_sig = _normalize_similarity_text(combined)
-        if not norm_sig:
-            unique_items.append(item)
-            continue
-
-        is_similar = any(
-            _compute_text_similarity(norm_sig, existing_sig) >= threshold
-            for existing_sig in seen_signatures
-        )
-        if not is_similar:
-            seen_signatures.append(norm_sig)
-            unique_items.append(item)
-
-    return unique_items
-
-
 @app.get("/api/kobe-issues")
 def get_kobe_solvable_issues(
     limit: Optional[int] = Query(default=100, ge=1, le=1000),
@@ -1083,10 +1172,8 @@ def get_kobe_solvable_issues(
     """Webサイト表示用：SNSノイズから精製された「2026年10月現在の神戸市組織に適合するシグナル」のみを返す"""
     try:
         engine = IntegratedAnalysisEngine()
-        issues = deduplicate_similar_items(
-            engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit),
-            threshold=0.78,
-        )
+        raw_items = engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit)
+        issues = deduplicate_similar_items(_filter_noise_items(raw_items), threshold=0.75)
         return {
             "filter_role": FILTER_ROLE_DESCRIPTION,
             "sampling_note": SAMPLING_NOTE_TEXT,
@@ -1128,10 +1215,10 @@ def get_issues(
     """Webサイト表示用：2026年10月現在の神戸市組織に適合する課題シグナルのみを返す"""
     try:
         engine = IntegratedAnalysisEngine()
-        items = engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
+        items = _filter_noise_items(engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit))
         if history_id:
             items = [item for item in items if str(item.get("history_id") or "") == history_id]
-        return deduplicate_similar_items(items, threshold=0.78)
+        return deduplicate_similar_items(items, threshold=0.75)
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "課題データの取得に失敗しました。"))
 
@@ -1193,7 +1280,12 @@ def get_complaint_analyses():
             .order("priority_score", desc=True)
             .execute()
         )
-        return {"complaints": response.data}
+        rows = [
+            r for r in (response.data or [])
+            if isinstance(r, dict)
+            and not is_filtered_noise_text(_extract_sns_post_text(r))[0]
+        ]
+        return {"complaints": rows}
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "不満分析データの取得に失敗しました。"))
 
@@ -1210,7 +1302,12 @@ def get_ai_analyses_with_posts():
             .order("analyzed_at", desc=True)
             .execute()
         )
-        return {"analyses": response.data}
+        rows = [
+            r for r in (response.data or [])
+            if isinstance(r, dict)
+            and not is_filtered_noise_text(_extract_sns_post_text(r))[0]
+        ]
+        return {"analyses": rows}
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "AI分析一覧の取得に失敗しました。"))
 
@@ -1276,7 +1373,9 @@ def search_issues(
 
     try:
         engine = IntegratedAnalysisEngine()
-        solvable_items = engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
+        solvable_items = _filter_noise_items(
+            engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
+        )
 
         seen_texts = set()
         posts = []
@@ -1325,7 +1424,7 @@ def search_issues(
                 "priority_score": priority_int,
             })
 
-        posts = deduplicate_similar_items(posts, threshold=0.78)
+        posts = deduplicate_similar_items(posts, threshold=0.75)
         history_id = str(uuid.uuid4())[:16]
         try:
             supabase.table("chat_histories").insert({
@@ -1408,6 +1507,12 @@ def create_post(
     post: PostCreate,
     _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
 ):
+    noisy, noise_reason = is_filtered_noise_text(post.post_text)
+    if noisy:
+        raise HTTPException(
+            status_code=400,
+            detail=f"URLやスパム・ノイズに該当する投稿は登録できません（理由: {noise_reason}）。",
+        )
     try:
         response = supabase.table("sns_posts").insert({
             "platform": post.platform,
@@ -1427,7 +1532,8 @@ def get_posts():
         rows: List[Dict[str, Any]] = [
             row for row in raw_rows if isinstance(row, dict)
         ]
-        return {"posts": deduplicate_similar_items(rows, threshold=0.78)}
+        cleaned_rows = _filter_noise_items(rows)
+        return {"posts": deduplicate_similar_items(cleaned_rows, threshold=0.75)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "投稿一覧の取得に失敗しました。"))
 
@@ -1470,6 +1576,8 @@ def get_history_detail(
         if not isinstance(posts, list):
             posts = []
 
+        posts = _filter_noise_items(posts)
+
         if sentiment == "positive":
             filtered_posts = [p for p in posts if isinstance(p, dict) and float(p.get("sentiment_score", 0) or 0) > 0]
         elif sentiment == "negative":
@@ -1479,7 +1587,7 @@ def get_history_detail(
         else:
             filtered_posts = posts
 
-        filtered_posts = deduplicate_similar_items(filtered_posts, threshold=0.78)
+        filtered_posts = deduplicate_similar_items(filtered_posts, threshold=0.75)
         return {
             "query": history_data.get("query", ""),
             "results": {"posts": filtered_posts},

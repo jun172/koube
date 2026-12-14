@@ -41,7 +41,7 @@ load_dotenv()
 # 各種クライアントの初期化
 nl_client = language_v1.LanguageServiceClient()
 genai_client = genai.Client()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", " gemini-4-hydrogen")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
 
 # ポジティブ・中立・ネガティブを含めて精製対象とするため、デフォルトは全感情レンジ（-1.0 〜 +1.0）
 POLICY_COMPLAINT_SCORE_MIN = -0.5
@@ -95,6 +95,16 @@ NEWS_OR_PROMO_HEADLINE_PATTERN = re.compile(
 INCIDENT_OR_YAJI_PATTERN = re.compile(
     r"(逮捕|容疑|胸ぐら|書類送検|元気やないか|働けや|知らんけど)"
 )
+PERSONAL_DIARY_OR_IMPRESSION_PATTERN = re.compile(
+    r"(おい自分|なんで自分|自分が悪い|知ってるだろ|だいたい.{0,12}にいる|"
+    r".{0,10}なときが多いんだよね|.{0,10}ことが多いんだよね|"
+    r"発車メロディーが.{0,12}(良すぎ|最高|好き)|"
+    r"おいしいものいっぱい|うらやましい[♡♥笑ｗw]*|甘えさせて|"
+    r"ほんわか楽しかった|#ハンナよふかし|#ホワスピ|#HANNA)",
+    re.IGNORECASE,
+)
+BUS_OPERATION_LOG_PATTERN = re.compile(r"#神戸市バス運用")
+BUS_TROUBLE_SIGNAL_PATTERN = re.compile(r"(故障|遅延|運休|事故|渋滞|危険|迷惑|騒音)")
 URL_PATTERN = re.compile(r"https?://\S+")
 MENTION_OR_TAG_PATTERN = re.compile(r"[@＠]\S+|[#＃]\S+")
 MEANINGFUL_CHAR_PATTERN = re.compile(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]")
@@ -492,25 +502,28 @@ _ORG_CATALOG_TEXT = "\n".join(
 )
 
 SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析およびスパム/ノイズ除去の専門家です。
-本システムは「スパム・広告・事件ニュース転載・野次・神戸市無関係投稿だらけのSNS投稿を、2026年（令和8年）10月現在の神戸市組織と施策手段に照らし、神戸市役所が対応・検討できる神戸市関連シグナル（ポジティブ評価・中立的な指摘/情報・不満/改善要望）へ精製するフィルター」です。
+本システムは「スパム・広告・事件ニュース転載・野次・個人の日記/自分へのツッコミ/単なる感想・定型運用ログ・神戸市無関係投稿だらけのSNS投稿を、2026年（令和8年）10月現在の神戸市組織と施策手段に照らし、神戸市役所が対応・検討できる神戸市関連シグナル（ポジティブ評価・中立的な指摘/情報・不満/改善要望）へ精製するフィルター」です。
 
-スパム・宣伝・アフィリエイト・懸賞・ボット定型文・ニュース記事の拡散・個人の野次や冷やかし・神戸市と関係のない投稿は必ず除外してください。
+スパム・宣伝・アフィリエイト・懸賞・ボット定型文・ニュース記事の拡散・個人の野次や冷やかし・自分へのツッコミや個人日記/日常行動メモ・単なる感想やファン実況・定型運用ログ・神戸市と関係のない投稿は必ず除外してください。
 神戸市役所が対応・所管できる業務・施設・施策・窓口に関わる建設的または実質的な投稿のみを、ポジティブ・中立・ネガティブ問わず精製対象として判定してください。
 
 出力トークン節約のため、入力テキスト本文（text）は出力に含めないでください。
 
 # 1. 2026年（令和8年）10月現在の神戸市組織一覧（局・室・区役所/支所・消防/公営企業・委員会/事務局 → 部・課・事業所）
-以下の組織・神戸市政/市営バス・地下鉄/市立施設/市事業・市役所窓口のいずれにも該当しない投稿（他自治体、県・国・民間・個人間の無関係な投稿、スパム・宣伝・事件ニュースや野次など）は、必ず `is_kobe_issue: false`、`is_city_actionable: false`、`responsible_bureau: null`、`responsible_unit: null` として除外してください。
+以下の組織・神戸市政/市営バス・地下鉄/市立施設/市事業・市役所窓口のいずれにも該当しない投稿（他自治体、県・国・民間・個人間の無関係な投稿、スパム・宣伝・事件ニュースや野次、個人の日記・感想・雑談など）は、必ず `is_kobe_issue: false`、`is_city_actionable: false`、`responsible_bureau: null`、`responsible_unit: null` として除外してください。
 {_ORG_CATALOG_TEXT}
 
-# 2. スパム・事件ニュース・野次・無関係投稿の厳格除外ルール
+# 2. スパム・事件ニュース・野次・個人日記/感想・無関係投稿の厳格除外ルール
 - 懸賞・RT企画・副業/投資勧誘・風俗/ギャンブル/アダルト・アフィリエイト・自動宣伝・単なるハッシュタグ羅列やURL貼り付けのみの投稿はスパム/ノイズとして除外してください。
 - 逮捕・事件速報などのニュース見出しや、行政改善につながらない個人の野次・冷やかし（「元気やないか」「働けや」等）は除外してください。
+- 「おい自分〜」「なんで〜しようとしてんだよ」「知ってるだろ」「だいたい〜にいる」「〜なときが多いんだよね」のような**自分自身へのツッコミ・自問自答・個人の行動日記や居場所メモ**は、行政や施策への指摘・要望ではないため除外してください。
+- 駅の発車メロディー・景色・グルメ・テレビ/配信番組・推しや出演者への**単なる感想・実況・好き嫌い・応援**（「〜が良すぎる」「おいしいものいっぱい」「うらやましい」「〜ちゃんかわいい」等）で、市政・行政サービス・施設・インフラの改善や評価に結びつかない投稿は除外してください。
+- `#神戸市バス運用` などの**単なる系統・時刻・車両番号の記録や定型メモ**（故障・遅延・乗降トラブルなど具体的な困りごとや改善指摘を伴わないもの）は除外してください。
 - まず最も主担当となる局・機関名を `responsible_bureau` に1つ指定してください（上記キー名と完全一致させること）。
 - 該当する部・課・事業所・支所等が特定できる場合は、その名称を `responsible_unit` に指定してください（特定できない場合は `null`）。
 - 兵庫県知事・県政・県議会・兵庫県警・県道・県立高校/病院は `responsible_entity: "兵庫県"`、`is_city_actionable: false` として除外してください。
 - 国政・消費税・年金・医療保険制度・防衛・外交は `responsible_entity: "国"`、`is_city_actionable: false` として除外してください。
-- 私鉄（JR・阪急・阪神・山陽・神鉄等）、商業施設・店舗、民間サービス、個人間トラブル、神戸市の施策・行政・施設・事業と無関係な単なる日常雑談や感想は `responsible_entity: "民間・個人"`、`is_city_actionable: false` として除外してください。
+- 私鉄（JR・阪急・阪神・山陽・神鉄等）、商業施設・店舗、民間サービス、個人間トラブル、個人の日記・独り言・単なる感想・ファン投稿は `responsible_entity: "民間・個人"`、`is_city_actionable: false` として除外してください。
 - 宣伝・PR、他自治体、神戸市との関連や対象業務が不明な投稿は `responsible_entity: "判定不能"`、`is_city_actionable: false` として除外してください。
 
 # 3. 感情極性（sentiment_polarity）・神戸市役所対応可否（is_city_actionable / is_policy_actionable）・施策手段（policy_lever）
@@ -521,7 +534,7 @@ SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析および
   - 予算配分・重点投資
   - 行政サービス・窓口/DX改善
   - 施設・交通の運用改善
-- `city_action_reason`：神戸市役所がどの点に対応・検討できるか（または対象外/スパムの理由）を35字以内の簡潔な日本語1文で記載してください。
+- `city_action_reason`：神戸市役所がどの点に対応・検討できるか（または対象外/スパム/個人投稿の理由）を35字以内の簡潔な日本語1文で記載してください。
 
 # 4. 施策不満（is_policy_complaint）・施策領域（policy_domain）・カテゴリ（category）
 - `is_policy_complaint`：神戸市組織の施策・行政サービス・公共事業に対する不満・批判・改善要望である場合 true（ポジティブ・中立シグナルは false）
@@ -555,12 +568,13 @@ SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析および
 """
 
 POLICY_SUMMARY_PROMPT = """あなたは神戸市の政策分析官です。
-スパム・事件ニュース転載・野次・無関係な投稿を取り除いたSNS投稿から「2026年10月現在の神戸市組織に適合し、神戸市役所が対応・検討できるシグナル（ポジティブ・中立・ネガティブを含む）」として精製された投稿リストをもとに、
+スパム・事件ニュース転載・野次・個人日記/自分へのツッコミ/単なる感想・定型運用ログ・無関係な投稿を取り除いたSNS投稿から「2026年10月現在の神戸市組織に適合し、神戸市役所が対応・検討できるシグナル（ポジティブ・中立・ネガティブを含む）」として精製された投稿リストをもとに、
 所管局・担当課別の傾向と、神戸市役所が対応できる施策・運用改善・評価活用の視点をまとめた構造化レポートをJSON形式で作成してください。
 
 出力要件：
 - SNS由来の抽出シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではない前提を踏まえること
 - 事実に基づかない推測や捏造はしないこと
+- 個人の日記・単なる感想・定型運用ログは施策テーマに含めないこと
 - 解説や前置きは入れず、JSONオブジェクトのみを返すこと
 
 出力フォーマット：
@@ -589,6 +603,9 @@ _STOPWORDS_JA = {
     "ここ", "そこ", "あそこ", "の", "に", "は", "を", "が", "で", "と", "も",
     "な", "だ", "である", "です", "ます", "する", "した", "して", "いる",
     "ある", "なる", "ない", "から", "まで", "より", "など", "や", "か",
+    "おい", "自分", "わたし", "あたし", "ぼく", "俺", "みんな", "皆",
+    "今日", "昨日", "明日", "さっき", "今", "いつも", "だいたい",
+    "すごい", "最高", "良すぎ", "うらやましい", "かわいい", "ほんま", "めっちゃ",
 }
 
 
@@ -621,7 +638,8 @@ EXCLUDE_KEYWORDS: List[Tuple[str, str]] = load_exclude_keywords()
 
 def detect_spam_or_noise(text: str) -> Tuple[bool, str]:
     """
-    AI API（Cloud NL / Gemini）を呼ぶ前に、スパム・広告・ニュース見出し・野次・無意味投稿を高速除外する。
+    AI API（Cloud NL / Gemini）を呼ぶ前に、スパム・広告・ニュース見出し・野次・
+    自分へのツッコミ・個人日記・単なる感想・定型運用ログ・無意味投稿を高速除外する。
     戻り値: (除外すべきならTrue, 除外理由)
     """
     raw = str(text or "")
@@ -656,6 +674,14 @@ def detect_spam_or_noise(text: str) -> Tuple[bool, str]:
     # 事件速報・野次・冷やかし表現
     if INCIDENT_OR_YAJI_PATTERN.search(stripped):
         return True, "spam_or_noise:incident_or_yaji"
+
+    # 自分へのツッコミ・個人日記/行動メモ・単なる感想や実況
+    if PERSONAL_DIARY_OR_IMPRESSION_PATTERN.search(stripped):
+        return True, "spam_or_noise:personal_diary_or_impression"
+
+    # 市バス運用ログ（故障・遅延・事故・危険などの具体指摘がない定型ログ）
+    if BUS_OPERATION_LOG_PATTERN.search(stripped) and not BUS_TROUBLE_SIGNAL_PATTERN.search(stripped):
+        return True, "spam_or_noise:bus_operation_log"
 
     # URLが含まれ、URL・メンション・ハッシュタグを除いた本文が極端に短い投稿
     if "http://" in lowered or "https://" in lowered:
@@ -1236,7 +1262,7 @@ class IntegratedAnalysisEngine:
         return float(sentiment.score), float(sentiment.magnitude)
 
     def _classify_batch_with_gemini(self, batch_posts: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-        """投稿バッチを Gemini API で判定し、スパム・事件ニュース/野次・神戸市無関係投稿を除外して2026年10月神戸市組織の所管局・担当課等を返す"""
+        """投稿バッチを Gemini API で判定し、スパム・事件ニュース/野次・個人日記/感想/運用ログ・神戸市無関係投稿を除外して2026年10月神戸市組織の所管局・担当課等を返す"""
         input_data = [
             {
                 "id": str(post.get("id")),
@@ -1250,7 +1276,7 @@ class IntegratedAnalysisEngine:
             model=GEMINI_MODEL,
             contents=(
                 "以下のSNS投稿バッチ（JSON形式）を精製フィルターとして分析し、"
-                "スパム・宣伝・事件ニュース転載・野次・神戸市と無関係な投稿を除外したうえで、"
+                "スパム・宣伝・事件ニュース転載・野次・個人の日記/自分へのツッコミ/単なる感想・定型運用ログ・神戸市と無関係な投稿を除外したうえで、"
                 "2026年（令和8年）10月現在の神戸市組織に適合し神戸市役所が対応・検討できる神戸市関連シグナル"
                 "（ポジティブ・中立・ネガティブを含む）のみを指定のJSON配列形式で出力してください。\n\n"
                 f"# 入力テキスト\n{input_text_json}"
@@ -1430,7 +1456,7 @@ class IntegratedAnalysisEngine:
     ):
         """
         ノイズ・スパムだらけの sns_posts を取得し、
-        1. スパム・事件ニュース/野次・無意味投稿を事前除外（APIコスト削減）
+        1. スパム・事件ニュース/野次・個人日記/感想/運用ログ・無意味投稿を事前除外（APIコスト削減）
         2. 感情スコア計測と2026年10月神戸市組織・市役所対応可否フィルタを通過した
            「神戸市関連シグナル（ポジティブ・中立・ネガティブ）」だけを issue_catalog へ精製保存する。
         """
@@ -1507,7 +1533,7 @@ class IntegratedAnalysisEngine:
                     post_id = int(str(post.get("id")))
                     text = str(post.get("post_text") or "")
 
-                    # 1. API呼び出し前にスパム・事件ニュース/野次・無意味投稿を事前除外（Cloud NL / Gemini コスト削減）
+                    # 1. API呼び出し前にスパム・事件ニュース/野次・個人日記/感想/運用ログ・無意味投稿を事前除外
                     is_spam, spam_reason = detect_spam_or_noise(text)
                     if is_spam:
                         insert_ai_analysis(
@@ -2169,7 +2195,7 @@ class IntegratedAnalysisEngine:
 
         if total_count == 0:
             return {
-                "filter_role": "精製フィルター（スパム・事件ニュース/野次・無関係投稿を除外し、神戸市2026年10月組織で市役所が対応できるシグナルを抽出）",
+                "filter_role": "精製フィルター（スパム・事件ニュース/野次・個人日記/感想/運用ログ・無関係投稿を除外し、神戸市2026年10月組織で市役所が対応できるシグナルを抽出）",
                 "sampling_note": "SNS投稿から抽出された初期シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではありません。",
                 "total_count": 0,
                 "city_actionable_count": 0,
@@ -2196,7 +2222,7 @@ class IntegratedAnalysisEngine:
                 "top_complaints": [],
                 "analysis": {
                     "executive_summary": (
-                        "スパム・事件ニュース/野次・無関係投稿を除いたうえで、2026年10月現在の神戸市組織で市役所が対応できるシグナルは見つかりませんでした。"
+                        "スパム・事件ニュース/野次・個人日記/感想/運用ログ・無関係投稿を除いたうえで、2026年10月現在の神戸市組織で市役所が対応できるシグナルは見つかりませんでした。"
                     ),
                     "key_themes": [],
                     "action_recommendations": [],
@@ -2344,7 +2370,7 @@ class IntegratedAnalysisEngine:
                 print(f"⚠️ 施策サマリー生成エラー: {e}", flush=True)
 
         return {
-            "filter_role": "精製フィルター（スパム・事件ニュース/野次・無関係投稿を除外し、神戸市2026年10月組織で市役所が対応できるシグナルを抽出）",
+            "filter_role": "精製フィルター（スパム・事件ニュース/野次・個人日記/感想/運用ログ・無関係投稿を除外し、神戸市2026年10月組織で市役所が対応できるシグナルを抽出）",
             "sampling_note": "SNS投稿から抽出された初期シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではありません。",
             "total_count": total_count,
             "city_actionable_count": total_count,
@@ -2367,6 +2393,6 @@ class IntegratedAnalysisEngine:
 
 
 if __name__ == "__main__":
-    print("🧪 統合AI分析エンジン（スパム・事件ニュース/野次除外・2026年10月神戸市組織・市役所対応可精製モード）を起動します...\n", flush=True)
+    print("🧪 統合AI分析エンジン（スパム・事件ニュース/野次/個人日記/感想/運用ログ除外・2026年10月神戸市組織・市役所対応可精製モード）を起動します...\n", flush=True)
     engine = IntegratedAnalysisEngine()
     engine.analyze_and_classify_posts(limit=None, force_reanalyze=True)
