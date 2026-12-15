@@ -7,332 +7,702 @@
     <link rel="icon" href="/static/imag.png" type="image/png">
 
     <style>
-        body { margin: 0; background-color: #f8f9fa; color: #202124; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
-        .app-container { display: flex; height: 100vh; overflow: hidden; position: relative; }
+        :root {
+            --bg-app: #f4f6f9;
+            --bg-surface: #ffffff;
+            --bg-subtle: #f8fafc;
+            --bg-muted: #f1f5f9;
+            --border-color: #cbd5e1;
+            --border-soft: #e2e8f0;
+            --text-main: #0f172a;
+            --text-body: #334155;
+            --text-muted: #64748b;
+            --primary: #1a73e8;
+            --primary-hover: #1557b0;
+            --primary-soft: #e8f0fe;
+            --danger: #d93025;
+            --danger-soft: #fce8e6;
+            --success: #137333;
+            --success-soft: #e6f4ea;
+            --zone-color: #b45309;
+            --zone-soft: #fef3c7;
+            --teal: #0f766e;
+            --teal-soft: #ccfbf1;
+        }
 
-        .sidebar { width: 260px; background-color: #f1f3f4; padding: 24px 20px; border-right: 1px solid #dadce0; box-sizing: border-box; display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; transition: transform 0.3s ease; z-index: 100; }
-        .sidebar h3 { font-size: 14px; color: #5f6368; margin-top: 20px; margin-bottom: 12px; font-weight: normal; }
+        body {
+            margin: 0;
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
+            overflow: hidden;
+        }
 
-        .user-welcome { font-size: 14px; color: #1a73e8; font-weight: bold; padding-bottom: 15px; border-bottom: 1px solid #dadce0; }
+        .app-container {
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
 
-        .new-chat-btn { margin: 8px 0; padding: 10px; background-color: #1a73e8; color: #ffffff; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: background-color 0.2s, transform 0.1s; width: 100%; text-align: center; box-sizing: border-box; }
-        .new-chat-btn:hover:not(:disabled) { background-color: #1557b0; }
-        .new-chat-btn:active:not(:disabled) { transform: scale(0.98); }
-        .new-chat-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        /* サイドバー */
+        .sidebar {
+            width: 270px;
+            background-color: var(--bg-subtle);
+            padding: 22px 18px;
+            border-right: 1px solid var(--border-color);
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            flex-shrink: 0;
+            transition: transform 0.28s ease;
+            z-index: 100;
+            gap: 6px;
+        }
 
-        .stop-btn { background-color: #d93025 !important; color: #ffffff !important; }
-        .stop-btn:hover:not(:disabled) { background-color: #b31412 !important; }
+        .user-welcome {
+            font-size: 14px;
+            color: var(--primary);
+            font-weight: 700;
+            padding: 6px 4px 14px;
+            border-bottom: 1px solid var(--border-soft);
+            margin-bottom: 6px;
+        }
 
-        .mobile-menu-btn { display: none; position: fixed; top: 12px; left: 12px; z-index: 101; background: #f1f3f4; border: 1px solid #dadce0; color: #202124; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 16px; align-items: center; justify-content: center; }
+        .sidebar-section-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            letter-spacing: 0.04em;
+            margin: 10px 4px 2px;
+        }
 
-        .sidebar-overlay { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.3); z-index: 99; }
+        .new-chat-btn {
+            margin: 3px 0;
+            padding: 10px 12px;
+            background-color: var(--primary);
+            color: #ffffff;
+            border: none;
+            border-radius: 9px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background-color 0.18s, transform 0.08s, box-shadow 0.18s;
+            width: 100%;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        .new-chat-btn:hover:not(:disabled) {
+            background-color: var(--primary-hover);
+            box-shadow: 0 2px 6px rgba(26, 115, 232, 0.22);
+        }
+        .new-chat-btn:active:not(:disabled) {
+            transform: scale(0.985);
+        }
+        .new-chat-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
 
-        .main-content { flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden; min-width: 0; }
-        #mainDisplayArea { flex: 1; overflow-y: auto; padding: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; background-color: #ffffff; }
+        .stop-btn {
+            background-color: var(--danger) !important;
+            color: #ffffff !important;
+        }
+        .stop-btn:hover:not(:disabled) {
+            background-color: #b31412 !important;
+        }
 
-        .welcome-container { text-align: center; max-width: 600px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 24px; animation: fadeIn 0.4s ease-out; padding: 0 20px; box-sizing: border-box; }
-        .welcome-title { font-size: 32px; font-weight: bold; background: linear-gradient(90deg, #1a73e8, #9334e6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0; word-break: break-all; }
-        .welcome-subtitle { font-size: 16px; color: #5f6368; margin: 0; }
+        .mobile-menu-btn {
+            display: none;
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 101;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 700;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+        }
 
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.35);
+            z-index: 99;
+        }
+
+        /* メイン領域 */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        #mainDisplayArea {
+            flex: 1;
+            overflow-y: auto;
+            padding: 32px 36px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            background-color: var(--bg-surface);
+        }
+
+        .welcome-container {
+            text-align: center;
+            max-width: 640px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            animation: fadeIn 0.35s ease-out;
+            padding: 24px 20px;
+            box-sizing: border-box;
+        }
+
+        .welcome-title {
+            font-size: 30px;
+            font-weight: 800;
+            background: linear-gradient(90deg, #1a73e8, #0f766e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 0;
+        }
+
+        .welcome-subtitle {
+            font-size: 15px;
+            color: var(--text-muted);
+            margin: 0;
+            line-height: 1.6;
+        }
+
+        .welcome-quick-tips {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .welcome-tip-chip {
+            font-size: 12px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-color);
+            color: var(--text-body);
+            padding: 6px 12px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: border-color 0.15s, background-color 0.15s;
+        }
+        .welcome-tip-chip:hover {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
+        /* 分析カード */
         .analysis-card {
-            background-color: #ffffff;
-            padding: 30px;
+            background-color: var(--bg-surface);
+            padding: 26px 28px;
             border-radius: 16px;
-            border: 1px solid #dadce0;
-            max-width: 800px;
+            border: 1px solid var(--border-color);
+            max-width: 880px;
             width: 100%;
             margin-bottom: 24px;
             box-sizing: border-box;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
-            animation: fadeIn 0.3s ease-out;
-            color: #202124;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+            animation: fadeIn 0.25s ease-out;
+            color: var(--text-main);
         }
 
-        .analysis-card p,
-        .analysis-card span,
-        .analysis-card div {
-            color: #3c4043;
-        }
-
-        .analysis-card h4,
-        .analysis-card strong {
-            color: #202124;
-        }
-
-        /* 投稿外：操作できる感情・潜在不満ゲージパネル */
-        .interactive-gauge-panel {
-            background: #f8f9fa;
-            border: 1px solid #dadce0;
-            border-radius: 12px;
-            padding: 16px;
+        /* 検索条件バナー */
+        .result-query-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 12px 16px;
             margin-bottom: 18px;
+            background: var(--bg-muted);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            font-size: 12.5px;
         }
+
+        .result-query-left {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .result-term-badge {
+            display: inline-block;
+            background: var(--primary-soft);
+            color: #174ea6;
+            border: 1px solid #c2d7fa;
+            border-radius: 6px;
+            padding: 2px 8px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .result-op-badge {
+            font-size: 11px;
+            font-weight: 800;
+            color: var(--teal);
+            background: var(--teal-soft);
+            border: 1px solid #99f6e4;
+            border-radius: 999px;
+            padding: 2px 9px;
+        }
+
+        .result-join-sep {
+            font-size: 11px;
+            font-weight: 800;
+            color: var(--teal);
+            padding: 0 2px;
+        }
+
+        /* ゲージ操作パネル */
+        .interactive-gauge-panel {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px;
+            margin-bottom: 20px;
+        }
+
         .interactive-gauge-top {
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 8px;
-            margin-bottom: 10px;
-        }
-        .interactive-gauge-heading {
-            font-size: 14px;
-            font-weight: 700;
-            color: #202124 !important;
-        }
-        .slider-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 12px;
             margin-bottom: 12px;
         }
-        .slider-box {
-            background: #ffffff;
-            border: 1px solid #e0e3e7;
-            border-radius: 10px;
-            padding: 10px 12px;
+
+        .interactive-gauge-heading {
+            font-size: 14px;
+            font-weight: 800;
+            color: var(--text-main);
         }
-        .slider-label-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 12px;
-            margin-bottom: 6px;
-        }
-        .slider-value {
+
+        .gauge-reset-btn {
+            font-size: 11.5px;
             font-weight: 700;
-            color: #1a73e8 !important;
-        }
-        .slider-value.neg-val {
-            color: #d93025 !important;
-        }
-        .range-slider {
-            width: 100%;
-            accent-color: #1a73e8;
+            padding: 5px 11px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-surface);
+            color: var(--text-body);
             cursor: pointer;
-            margin: 0;
+            transition: all 0.15s;
         }
+        .gauge-reset-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: var(--primary-soft);
+        }
+
         .gauge-scale-header {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 6px;
-            margin: 6px 0 8px;
+            gap: 8px;
+            margin: 6px 0 10px;
         }
+
         .gauge-scale-pill {
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 700;
-            padding: 6px 8px;
-            border-radius: 6px;
+            padding: 7px 8px;
+            border-radius: 8px;
             text-align: center;
-            background: #ffffff;
-            border: 1px solid #dadce0;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color);
             white-space: nowrap;
         }
-        .gauge-scale-neg { color: #d93025 !important; border-color: #fad2cf !important; background: #fce8e6 !important; }
-        .gauge-scale-zone { color: #b91c1c !important; border-color: #fca5a5 !important; background: #fef2f2 !important; }
-        .gauge-scale-mid { color: #3c4043 !important; border-color: #dadce0 !important; background: #f1f3f4 !important; }
-        .gauge-scale-pos { color: #137333 !important; border-color: #ceead6 !important; background: #e6f4ea !important; }
+
+        .gauge-scale-neg { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+        .gauge-scale-zone { color: var(--zone-color); border-color: #fde68a; background: #fffbeb; }
+        .gauge-scale-mid { color: var(--text-body); border-color: var(--border-color); background: var(--bg-muted); }
+        .gauge-scale-pos { color: var(--success); border-color: #bbf7d0; background: #f0fdf4; }
 
         .gauge-scale-btn {
             cursor: pointer;
             font-family: inherit;
-            transition: transform 0.1s, box-shadow 0.15s, background-color 0.15s, border-color 0.15s, color 0.15s;
+            transition: transform 0.08s, box-shadow 0.15s, background-color 0.15s, border-color 0.15s, color 0.15s;
         }
-        .gauge-scale-btn:active {
-            transform: scale(0.98);
-        }
-        .gauge-scale-neg.gauge-scale-btn:hover {
-            background: #fad2cf !important;
-            border-color: #d93025 !important;
-        }
+        .gauge-scale-btn:active { transform: scale(0.98); }
+
+        .gauge-scale-neg.gauge-scale-btn:hover { background: #fee2e2; border-color: var(--danger); }
         .gauge-scale-neg.gauge-scale-btn.active-scale {
-            background: #d93025 !important;
-            border-color: #991b1b !important;
-            color: #ffffff !important;
-            box-shadow: 0 1px 4px rgba(217, 48, 37, 0.35);
+            background: var(--danger);
+            border-color: #991b1b;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(217, 48, 37, 0.28);
         }
-        .gauge-scale-zone-btn:hover {
-            background: #fee2e2 !important;
-            border-color: #d93025 !important;
+
+        .gauge-scale-zone.gauge-scale-btn:hover { background: #fef3c7; border-color: var(--zone-color); }
+        .gauge-scale-zone.gauge-scale-btn.active-scale {
+            background: #d97706;
+            border-color: #92400e;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(217, 119, 6, 0.28);
         }
-        .gauge-scale-zone-btn.active-zone,
-        .gauge-scale-zone-btn.active-scale {
-            background: #d93025 !important;
-            border-color: #991b1b !important;
-            color: #ffffff !important;
-            box-shadow: 0 1px 4px rgba(217, 48, 37, 0.35);
-        }
-        .gauge-scale-mid.gauge-scale-btn:hover {
-            background: #e8eaed !important;
-            border-color: #5f6368 !important;
-        }
+
+        .gauge-scale-mid.gauge-scale-btn:hover { background: #e2e8f0; border-color: #475569; }
         .gauge-scale-mid.gauge-scale-btn.active-scale {
-            background: #3c4043 !important;
-            border-color: #202124 !important;
-            color: #ffffff !important;
-            box-shadow: 0 1px 4px rgba(32, 33, 36, 0.28);
+            background: #334155;
+            border-color: #0f172a;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
         }
-        .gauge-scale-pos.gauge-scale-btn:hover {
-            background: #ceead6 !important;
-            border-color: #137333 !important;
-        }
+
+        .gauge-scale-pos.gauge-scale-btn:hover { background: #dcfce7; border-color: var(--success); }
         .gauge-scale-pos.gauge-scale-btn.active-scale {
-            background: #137333 !important;
-            border-color: #0d652d !important;
-            color: #ffffff !important;
-            box-shadow: 0 1px 4px rgba(19, 115, 51, 0.32);
+            background: var(--success);
+            border-color: #065f46;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(19, 115, 51, 0.28);
+        }
+
+        /* 帯域プレビューバー＆目盛り */
+        .band-preview-wrap {
+            margin: 8px 0 14px;
         }
 
         .band-preview-bar {
             position: relative;
-            height: 18px;
+            height: 22px;
             border-radius: 999px;
-            background: linear-gradient(90deg, #fad2cf 0%, #fce8e6 42.5%, #e8eaed 50%, #e6f4ea 100%);
+            background: linear-gradient(90deg, #fecaca 0%, #fef2f2 42.5%, #e2e8f0 50%, #dcfce7 100%);
             overflow: visible;
-            margin: 6px 0 12px;
-            border: 1px solid #dadce0;
+            border: 1px solid var(--border-color);
         }
+
         .band-preview-zero {
             position: absolute;
-            top: -3px;
-            bottom: -3px;
+            top: -4px;
+            bottom: -4px;
             left: 50%;
             width: 2px;
-            background: #5f6368;
+            background: #475569;
             transform: translateX(-50%);
             z-index: 2;
         }
+
         .band-preview-constructive-hint {
             position: absolute;
             top: 0;
             bottom: 0;
             left: 25%;
             width: 10%;
-            border-left: 1.5px dashed #d93025;
-            border-right: 1.5px dashed #d93025;
-            background: rgba(217, 48, 37, 0.14);
+            border-left: 1.5px dashed #d97706;
+            border-right: 1.5px dashed #d97706;
+            background: rgba(245, 158, 11, 0.2);
             pointer-events: none;
             z-index: 1;
         }
+
         .band-preview-active {
             position: absolute;
-            top: -1px;
-            bottom: -1px;
+            top: -2px;
+            bottom: -2px;
             border-radius: 999px;
-            background: linear-gradient(90deg, #d93025, #e57373);
+            background: linear-gradient(90deg, #dc2626, #f87171);
             border: 1.5px solid #991b1b;
-            box-shadow: 0 1px 4px rgba(217, 48, 37, 0.35);
-            transition: left 0.12s ease, width 0.12s ease;
+            box-shadow: 0 1px 5px rgba(220, 38, 38, 0.32);
+            transition: left 0.1s ease, width 0.1s ease;
             z-index: 3;
         }
+
         .band-preview-active.pos-mode {
-            background: linear-gradient(90deg, #34a853, #137333);
-            border-color: #0d652d;
-            box-shadow: 0 1px 4px rgba(19, 115, 51, 0.3);
+            background: linear-gradient(90deg, #22c55e, #15803d);
+            border-color: #14532d;
+            box-shadow: 0 1px 5px rgba(21, 128, 61, 0.28);
         }
+
         .band-preview-active.mixed-mode {
-            background: linear-gradient(90deg, #d93025 0%, #f9ab00 50%, #1e88e5 100%);
-            border-color: #3c4043;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+            background: linear-gradient(90deg, #dc2626 0%, #f59e0b 50%, #2563eb 100%);
+            border-color: #1e293b;
+            box-shadow: 0 1px 5px rgba(15, 23, 42, 0.2);
         }
+
+        .band-axis-ticks {
+            position: relative;
+            height: 16px;
+            font-size: 10.5px;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .band-tick-label {
+            position: absolute;
+            top: 0;
+            transform: translateX(-50%);
+            white-space: nowrap;
+        }
+
+        /* スライダー＋微調整 */
+        .slider-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .slider-box {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-soft);
+            border-radius: 10px;
+            padding: 11px 13px;
+        }
+
+        .slider-label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 7px;
+            color: var(--text-body);
+        }
+
+        .slider-controls-right {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .step-btn {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-muted);
+            color: var(--text-main);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .step-btn:hover {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
+        .slider-value {
+            font-weight: 800;
+            color: var(--primary);
+            min-width: 44px;
+            text-align: right;
+        }
+        .slider-value.neg-val {
+            color: var(--danger);
+        }
+
+        .range-slider {
+            width: 100%;
+            accent-color: var(--primary);
+            cursor: pointer;
+            margin: 0;
+        }
+
+        /* 観察統計チップ＆CSV集計サマリ */
         .observation-stats {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
-            margin-bottom: 4px;
-        }
-        .obs-chip {
-            background: #ffffff;
-            border: 1px solid #dadce0;
-            border-radius: 8px;
-            padding: 5px 10px;
-            font-size: 12px;
         }
 
-        /* 投稿カード（投稿文のみ表示・詳細なし） */
+        .obs-chip {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 6px 11px;
+            font-size: 12px;
+            color: var(--text-body);
+        }
+
+        .csv-summary-bar {
+            margin-top: 10px;
+            padding: 9px 12px;
+            background: var(--bg-surface);
+            border: 1px dashed #94a3b8;
+            border-radius: 9px;
+            font-size: 11.5px;
+            color: var(--text-body);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px 12px;
+        }
+
+        .csv-summary-title {
+            font-weight: 800;
+            color: var(--teal);
+        }
+
+        /* 投稿カード */
         .post-item {
-            padding: 14px 16px;
-            margin-bottom: 12px;
-            background: #ffffff;
-            border: 1px solid #e0e3e7;
-            border-radius: 10px;
-            transition: border-color 0.15s ease;
+            padding: 16px 18px;
+            margin-bottom: 14px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
         .post-item:hover {
-            border-color: #c2d7fa;
+            border-color: #93c5fd;
+            box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
         }
         .post-item:last-child {
             margin-bottom: 0;
         }
+
         .post-header {
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 9px;
         }
+
         .post-top-row {
             display: flex;
             align-items: center;
-            justify-content: flex-end;
-            gap: 10px;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
         }
-        .post-score-pill {
+
+        .term-match-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            align-items: center;
+        }
+
+        .term-hit-badge {
             font-size: 11px;
             font-weight: 700;
             padding: 2px 8px;
             border-radius: 999px;
-            border: 1px solid #dadce0;
-            background: #f8f9fa;
-            color: #3c4043 !important;
+        }
+        .term-hit-badge.hit {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+        .term-hit-badge.miss {
+            background: var(--bg-muted);
+            color: var(--text-muted);
+            border: 1px solid var(--border-soft);
+        }
+
+        .post-score-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-subtle);
+            color: var(--text-body);
             white-space: nowrap;
-            flex-shrink: 0;
         }
         .post-score-pill.pos {
-            background: #e6f4ea;
-            border-color: #ceead6;
-            color: #137333 !important;
+            background: var(--success-soft);
+            border-color: #bbf7d0;
+            color: var(--success);
         }
         .post-score-pill.neg {
-            background: #fce8e6;
-            border-color: #fad2cf;
-            color: #c5221f !important;
+            background: var(--danger-soft);
+            border-color: #fecaca;
+            color: var(--danger);
         }
         .post-score-pill.zone {
-            background: #fef7e0;
-            border-color: #fdd663;
-            color: #b06000 !important;
+            background: var(--zone-soft);
+            border-color: #fde68a;
+            color: var(--zone-color);
         }
+
         .post-original {
             font-size: 14px;
-            color: #202124;
-            line-height: 1.7;
+            color: var(--text-main);
+            line-height: 1.72;
             padding: 12px 14px;
-            background: #f8f9fa;
-            border-radius: 8px;
-            border-left: 3px solid #1a73e8;
+            background: var(--bg-subtle);
+            border-radius: 9px;
+            border-left: 3.5px solid var(--primary);
             word-break: break-word;
             white-space: pre-wrap;
         }
+
+        /* CSV反応カード */
         .post-csv-match {
-            font-size: 11.5px;
-            line-height: 1.5;
-            padding: 6px 10px;
-            background: #f1f5f9;
-            border-radius: 6px;
-            border-left: 3px solid #0f766e;
-            color: #1e293b !important;
+            font-size: 12px;
+            line-height: 1.55;
+            padding: 8px 12px;
+            background: #f0fdfa;
+            border-radius: 8px;
+            border: 1px solid #ccfbf1;
+            border-left: 3.5px solid var(--teal);
+            color: #1e293b;
         }
         .post-csv-match strong {
-            color: #0f766e !important;
+            color: var(--teal);
         }
+        .csv-hit-pill {
+            display: inline-block;
+            background: #ffffff;
+            border: 1px solid #99f6e4;
+            color: #115e59;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 1px 7px;
+            border-radius: 999px;
+            margin: 1px 3px 1px 0;
+            cursor: pointer;
+            transition: background-color 0.12s, border-color 0.12s;
+        }
+        .csv-hit-pill:hover {
+            background: #ccfbf1;
+            border-color: var(--teal);
+        }
+
+        /* 投稿内ミニゲージ */
         .post-mini-meter {
             display: flex;
             flex-direction: column;
-            gap: 3px;
-            padding: 8px 10px;
-            background: #ffffff;
-            border: 1px solid #e0e3e7;
-            border-radius: 8px;
+            gap: 4px;
+            padding: 9px 12px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-soft);
+            border-radius: 9px;
         }
+
         .post-gauge-top-labels {
             display: flex;
             justify-content: space-between;
@@ -341,128 +711,265 @@
             font-weight: 700;
             padding: 0 2px;
         }
-        .post-gauge-lbl-neg { color: #d93025 !important; }
-        .post-gauge-lbl-mid { color: #5f6368 !important; }
-        .post-gauge-lbl-pos { color: #2e7d32 !important; }
+        .post-gauge-lbl-neg { color: var(--danger); }
+        .post-gauge-lbl-mid { color: var(--text-muted); }
+        .post-gauge-lbl-pos { color: var(--success); }
+
         .post-mini-track {
             position: relative;
             width: 100%;
             height: 12px;
-            border-radius: 2px;
-            background: #dadce0;
+            border-radius: 3px;
+            background: #e2e8f0;
             overflow: visible;
             display: flex;
         }
-        .post-seg-neg {
-            width: 42.5%;
-            height: 100%;
-            background: #e53935;
-        }
-        .post-seg-mid {
-            width: 7.5%;
-            height: 100%;
-            background: #9aa0a6;
-        }
-        .post-seg-pos {
-            width: 50%;
-            height: 100%;
-            background: #43a047;
-        }
+        .post-seg-neg { width: 42.5%; height: 100%; background: #ef4444; border-radius: 3px 0 0 3px; }
+        .post-seg-mid { width: 7.5%; height: 100%; background: #94a3b8; }
+        .post-seg-pos { width: 50%; height: 100%; background: #22c55e; border-radius: 0 3px 3px 0; }
+
         .post-mini-zone {
             position: absolute;
             top: -2px;
             bottom: -2px;
             left: 25%;
             width: 10%;
-            background: #fbc02d;
-            border: 1.5px solid #f57f17;
+            background: rgba(251, 191, 36, 0.85);
+            border: 1.5px solid #d97706;
             border-radius: 2px;
             z-index: 2;
         }
+
         .post-mini-dot {
             position: absolute;
             top: 50%;
             transform: translate(-50%, -50%);
-            width: 12px;
-            height: 12px;
+            width: 13px;
+            height: 13px;
             border-radius: 50%;
-            background: #1a73e8;
+            background: var(--primary);
             border: 2px solid #ffffff;
-            box-shadow: 0 0 0 1.5px #1a73e8;
+            box-shadow: 0 0 0 1.5px var(--primary);
             z-index: 3;
         }
+
         .post-gauge-ticks {
             position: relative;
             height: 14px;
             font-size: 10px;
             font-weight: 700;
-            color: #3c4043 !important;
+            color: var(--text-body);
         }
         .post-tick-item {
             position: absolute;
             top: 0;
             transform: translateX(-50%);
             white-space: nowrap;
-            color: #3c4043 !important;
         }
+
         .post-gauge-zone-note {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            flex-wrap: wrap;
             gap: 8px;
             margin-top: 2px;
             font-size: 11px;
         }
         .post-zone-box {
             display: inline-block;
-            background: #fff8e1;
-            border: 1px solid #f57f17;
-            color: #5f4300 !important;
+            background: #fffbeb;
+            border: 1px solid #f59e0b;
+            color: #92400e;
             font-weight: 700;
             font-size: 10.5px;
             padding: 1px 7px;
             border-radius: 4px;
         }
+
         .post-tags {
             display: flex;
             flex-wrap: wrap;
             gap: 5px;
         }
         .post-tag-chip {
-            background: #e8f0fe;
-            color: #1967d2 !important;
-            padding: 2px 7px;
-            border-radius: 4px;
+            background: var(--primary-soft);
+            color: #174ea6;
+            padding: 2px 8px;
+            border-radius: 999px;
             font-size: 11px;
+            font-weight: 600;
             cursor: pointer;
-            border: 1px solid #d2e3fc;
+            border: 1px solid #c2d7fa;
         }
         .post-tag-chip:hover {
             background: #d2e3fc;
         }
-        .post-footer { display: flex; justify-content: flex-end; align-items: center; margin-top: 2px; font-size: 12px; color: #1a73e8; flex-wrap: wrap; gap: 6px; }
-        .date-badge { color: #5f6368 !important; font-size: 11px; font-weight: 500; }
 
-        .bottom-input-section { padding: 20px 40px 30px; display: flex; flex-direction: column; align-items: center; gap: 12px; background-color: #ffffff; width: 100%; box-sizing: border-box; border-top: 1px solid #dadce0; }
+        .post-footer {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            font-size: 11.5px;
+        }
+        .date-badge {
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 500;
+        }
 
-        .tag-container { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; max-width: 600px; width: 100%; }
-        .tag { background-color: #f1f3f4; padding: 6px 12px; border-radius: 20px; font-size: 13px; cursor: pointer; border: 1px solid #dadce0; color: #202124; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s, border-color 0.2s; }
-        .tag:hover { background-color: #e8eaed; border-color: #1a73e8; }
-        .tag-delete { background: none; border: none; color: #5f6368; cursor: pointer; font-size: 14px; padding: 0; line-height: 1; border-radius: 50%; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; transition: color 0.2s, background 0.2s; }
-        .tag-delete:hover { color: #d93025; background: rgba(217,48,37,0.1); }
+        /* 下部検索バー */
+        .bottom-input-section {
+            padding: 16px 32px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background-color: var(--bg-subtle);
+            width: 100%;
+            box-sizing: border-box;
+            border-top: 1px solid var(--border-color);
+        }
 
-        .add-tag-btn { background: #f1f3f4; border: 1px dashed #bdc1c6; color: #5f6368; padding: 6px 12px; border-radius: 20px; font-size: 13px; cursor: pointer; transition: all 0.2s; }
-        .add-tag-btn:hover { border-color: #1a73e8; color: #1a73e8; background: rgba(26,115,232,0.05); }
-        .tag-input-form { display: inline-flex; align-items: center; gap: 4px; background: #f1f3f4; border: 1px solid #1a73e8; padding: 2px 8px; border-radius: 20px; }
-        .tag-input-form input { background: none; border: none; color: #202124; font-size: 13px; outline: none; width: 90px; }
-        .tag-input-form button { background: #1a73e8; color: #ffffff; border: none; border-radius: 10px; padding: 2px 8px; font-size: 11px; font-weight: bold; cursor: pointer; }
+        .tag-container {
+            display: flex;
+            gap: 7px;
+            justify-content: center;
+            flex-wrap: wrap;
+            align-items: center;
+            max-width: 680px;
+            width: 100%;
+        }
 
-        .search-container { position: relative; width: 100%; max-width: 600px; }
-        .search-input { width: 100%; padding: 16px 24px; padding-right: 60px; border-radius: 30px; border: 1px solid #dadce0; background: #f1f3f4; color: #202124; outline: none; box-sizing: border-box; font-size: 15px; transition: border-color 0.2s, box-shadow 0.2s; -webkit-appearance: none; }
-        .search-input::placeholder { color: #5f6368; opacity: 1; }
-        .search-input:focus { border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2); background: #ffffff; }
-        .search-icon-button { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: rgba(218, 220, 224, 0.6); border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; transition: background 0.2s, transform 0.1s; backdrop-filter: blur(4px); color: #202124; }
-        .search-icon-button:hover { background: #bdc1c6; }
+        .tag {
+            background-color: var(--bg-surface);
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            cursor: pointer;
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .tag:hover {
+            background-color: var(--primary-soft);
+            border-color: var(--primary);
+        }
+
+        .tag-delete {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0;
+            line-height: 1;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tag-delete:hover {
+            color: var(--danger);
+            background: rgba(217, 48, 37, 0.12);
+        }
+
+        .add-tag-btn {
+            background: var(--bg-surface);
+            border: 1px dashed #94a3b8;
+            color: var(--text-muted);
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .add-tag-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: var(--primary-soft);
+        }
+
+        .tag-input-form {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--bg-surface);
+            border: 1px solid var(--primary);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .tag-input-form input {
+            background: none;
+            border: none;
+            color: var(--text-main);
+            font-size: 12.5px;
+            outline: none;
+            width: 96px;
+        }
+        .tag-input-form button {
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .search-container {
+            position: relative;
+            width: 100%;
+            max-width: 680px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 14px 56px 14px 22px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-surface);
+            color: var(--text-main);
+            outline: none;
+            box-sizing: border-box;
+            font-size: 14.5px;
+            transition: border-color 0.18s, box-shadow 0.18s;
+            -webkit-appearance: none;
+        }
+        .search-input::placeholder {
+            color: var(--text-muted);
+            opacity: 1;
+        }
+        .search-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.16);
+        }
+
+        .search-icon-button {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: var(--bg-muted);
+            border: 1px solid var(--border-soft);
+            border-radius: 50%;
+            width: 38px;
+            height: 38px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s;
+        }
+        .search-icon-button:hover {
+            background: #e2e8f0;
+        }
 
         .search-mode-bar {
             display: flex;
@@ -470,89 +977,68 @@
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 8px;
-            max-width: 600px;
+            max-width: 680px;
             width: 100%;
             font-size: 12px;
-            color: #5f6368;
+            color: var(--text-muted);
         }
+
         .search-mode-toggle {
             display: inline-flex;
             align-items: center;
-            background: #f1f3f4;
-            border: 1px solid #dadce0;
+            background: var(--bg-muted);
+            border: 1px solid var(--border-color);
             border-radius: 999px;
             padding: 2px;
             gap: 2px;
         }
+
         .search-mode-btn {
             border: none;
             background: transparent;
-            color: #5f6368;
+            color: var(--text-body);
             font-size: 11.5px;
             font-weight: 700;
-            padding: 4px 10px;
+            padding: 4px 11px;
             border-radius: 999px;
             cursor: pointer;
             transition: background-color 0.15s, color 0.15s;
         }
         .search-mode-btn.active {
-            background: #1a73e8;
+            background: var(--primary);
             color: #ffffff;
         }
+
         .search-mode-hint {
             font-size: 11.5px;
-            color: #5f6368;
+            color: var(--text-muted);
         }
-        .result-query-banner {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding: 10px 14px;
-            margin-bottom: 14px;
-            background: #f1f5f9;
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            font-size: 12.5px;
-        }
-        .result-term-badge {
-            display: inline-block;
-            background: #e8f0fe;
-            color: #1967d2 !important;
-            border: 1px solid #c2d7fa;
-            border-radius: 6px;
-            padding: 1px 7px;
-            font-size: 11.5px;
-            font-weight: 700;
-            margin-right: 4px;
-        }
-        .result-op-badge {
-            font-size: 11px;
-            font-weight: 700;
-            color: #0f766e !important;
-            background: #ccfbf1;
-            border: 1px solid #99f6e4;
-            border-radius: 999px;
-            padding: 2px 8px;
-        }
+
         mark.search-hl {
             background: #fef08a;
-            color: #202124 !important;
+            color: #0f172a;
             padding: 0 2px;
-            border-radius: 2px;
-            font-weight: 600;
+            border-radius: 3px;
+            font-weight: 700;
         }
 
         @media (max-width: 768px) {
-            .sidebar { position: fixed; top: 0; left: 0; height: 100%; transform: translateX(-100%); box-shadow: 4px 0 15px rgba(0,0,0,0.1); }
+            .sidebar {
+                position: fixed;
+                top: 0;
+                left: 0;
+                height: 100%;
+                transform: translateX(-100%);
+                box-shadow: 4px 0 18px rgba(15, 23, 42, 0.12);
+            }
             .sidebar.open { transform: translateX(0); }
             .sidebar-overlay.open { display: block; }
             .mobile-menu-btn { display: flex; }
-            .main-content { padding-top: 50px; }
+            .main-content { padding-top: 52px; }
             #mainDisplayArea { padding: 16px; }
             .analysis-card { padding: 16px; }
-            .bottom-input-section { padding: 15px 16px 20px; }
+            .gauge-scale-header { grid-template-columns: repeat(2, 1fr); }
+            .bottom-input-section { padding: 14px 16px 20px; }
             .welcome-title { font-size: 24px; }
         }
 
@@ -563,32 +1049,41 @@
     </style>
 </head>
 <body>
-    <button class="mobile-menu-btn" onclick="toggleSidebar()">☰ メニュー</button>
+    <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()">☰ メニュー</button>
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
 
     <div class="app-container">
         <aside class="sidebar" id="sidebar">
             <div id="welcome-user" class="user-welcome">Unmute City</div>
 
-            <button class="new-chat-btn" onclick="startNewSearch()">
+            <button type="button" class="new-chat-btn" onclick="startNewSearch()">
                 新しい検索・分析
             </button>
 
-            <button id="collectBtn" class="new-chat-btn" onclick="triggerXCollection()">Xから最新データを収集</button>
-            <button id="stopXBtn" class="new-chat-btn stop-btn" onclick="stopXCollection()">🛑 X収集を停止</button>
+            <div class="sidebar-section-label">Xデータ収集</div>
+            <button type="button" id="collectBtn" class="new-chat-btn" onclick="triggerXCollection()">Xから最新データを収集</button>
+            <button type="button" id="stopXBtn" class="new-chat-btn stop-btn" onclick="stopXCollection()">🛑 X収集を停止</button>
 
-            <button id="aiRunBtn" class="new-chat-btn" onclick="triggerAiAnalysis()" style="margin-top: 12px;">AI一括解析を実行</button>
-            <button id="stopAiBtn" class="new-chat-btn stop-btn" onclick="stopAiAnalysis()">🛑 AI解析を停止</button>
-            <button id="logout-btn" onclick="handleLogout()" class="new-chat-btn" style="background-color: #5f6368; margin-top: 12px;">ログアウト</button>
+            <div class="sidebar-section-label">AI分析</div>
+            <button type="button" id="aiRunBtn" class="new-chat-btn" onclick="triggerAiAnalysis()">AI一括解析を実行</button>
+            <button type="button" id="stopAiBtn" class="new-chat-btn stop-btn" onclick="stopAiAnalysis()">🛑 AI解析を停止</button>
+
+            <button type="button" id="logout-btn" onclick="handleLogout()" class="new-chat-btn" style="background-color: #475569; margin-top: 14px;">ログアウト</button>
         </aside>
 
         <main class="main-content">
             <div id="mainDisplayArea">
                 <div class="welcome-container" id="welcomeView">
                     <h1 class="welcome-title">神戸市 SNS分析アシスタント</h1>
-                    <p class="welcome-subtitle">分析したいキーワードやタグを選択・入力してください</p>
+                    <p class="welcome-subtitle">個人投稿を除外し、AND/OR検索と感情ゲージ操作で地域課題や住民の声を確認できます。</p>
+                    <div class="welcome-quick-tips">
+                        <button type="button" class="welcome-tip-chip" onclick="quickSearch('神戸市 道路')">AND例: 神戸市 道路</button>
+                        <button type="button" class="welcome-tip-chip" onclick="quickSearch('三宮 バス')">三宮 バス</button>
+                        <button type="button" class="welcome-tip-chip" onclick="quickSearch('不満')">不満</button>
+                    </div>
                 </div>
             </div>
+
             <div class="bottom-input-section">
                 <div class="search-mode-bar">
                     <div style="display:flex; align-items:center; gap:8px;">
@@ -598,15 +1093,17 @@
                             <button type="button" id="modeOrBtn" class="search-mode-btn" onclick="setSearchMode('or')">OR（いずれか含む）</button>
                         </div>
                     </div>
-                    <span id="searchModeHint" class="search-mode-hint">スペース区切りで複数語をすべて含む投稿を検索</span>
+                    <span id="searchModeHint" class="search-mode-hint">スペース・読点区切りで複数語をすべて含む投稿を検索</span>
                 </div>
+
                 <div class="tag-container" id="tagContainer"></div>
+
                 <div class="search-container">
                     <input type="text" id="searchInput" placeholder="AND検索（例: 道路 三宮）..." class="search-input" onkeydown="handleSearchKeyDown(event)">
-                    <button type="button" class="search-icon-button" onclick="executeSearch()">
+                    <button type="button" class="search-icon-button" onclick="executeSearch()" aria-label="検索">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <circle cx="11" cy="11" r="7" stroke="#333" stroke-width="2.2"/>
-                            <line x1="16.2" y1="16.2" x2="21" y2="21" stroke="#333" stroke-width="2.2" stroke-linecap="round"/>
+                            <circle cx="11" cy="11" r="7" stroke="#0f172a" stroke-width="2.2"/>
+                            <line x1="16.2" y1="16.2" x2="21" y2="21" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
                         </svg>
                     </button>
                 </div>
@@ -623,6 +1120,27 @@ const PERSONAL_DIARY_OR_IMPRESSION_RE = /(おい自分|なんで自分|自分が
 const BUS_OPERATION_LOG_RE = /#神戸市バス運用/;
 const BUS_TROUBLE_SIGNAL_RE = /(故障|遅延|運休|事故|渋滞|危険|迷惑|騒音)/;
 
+// 個人体験・感想・実況/応援・個人間やりとりを非表示にするパターン
+const PERSONAL_POST_EXCLUDE_RE = new RegExp(
+    [
+        '(?:住んでて|夜に見かけた|街を歩いてる|電車から見えた|留置されてた|戸袋広告)',
+        '(?:昔の.{0,14}(?:バス|電車|街|神戸)|記憶もあります|熱弁されてました)',
+        '(?:だろうなぁ|と思う(?:よ|ね|なぁ)?|かもー[!！〜~]*|気がする)',
+        '(?:ガチで良い|最高かよ|良すぎる|しんどい展開|何度見てもしんどい|心配だよ)',
+        '(?:完走おめでとう|試合もそうやけど|ACLE|ストークス|マラソン2026)',
+        '(?:通うことになりました|販売してくださる方|譲る|DMにて|どちらかですかね)'
+    ].join('|'),
+    'i'
+);
+
+// 課題・安全・交通・行政シグナルがある場合は救済（誤除外を防止）
+const PUBLIC_ISSUE_RESCUE_RE = /(事故|救急|渋滞|遅延|運休|危険|陥没|不法投棄|騒音|悪臭|市役所|区役所|窓口|住民票|マイナンバー|防災|ハザードマップ|税金の無駄|改善)/;
+
+const NOISE_MASTER_WORDS = new Set([
+    "車", "栄", "森", "原", "町", "本町", "中町", "北町", "南町", "東町", "西町",
+    "大町", "旭町", "緑町", "港町", "川原", "浜田", "神", "ゴミ"
+]);
+
 function sanitizeUiPostText(text) {
     if (!text) return '';
     return String(text)
@@ -638,6 +1156,7 @@ function isPersonalDiaryOrRoutineNoise(text) {
     if (!cleaned) return false;
     if (PERSONAL_DIARY_OR_IMPRESSION_RE.test(cleaned)) return true;
     if (BUS_OPERATION_LOG_RE.test(cleaned) && !BUS_TROUBLE_SIGNAL_RE.test(cleaned)) return true;
+    if (PERSONAL_POST_EXCLUDE_RE.test(cleaned) && !PUBLIC_ISSUE_RESCUE_RE.test(cleaned)) return true;
     return false;
 }
 
@@ -650,14 +1169,33 @@ function filterOutPersonalNoiseItems(posts) {
     });
 }
 
-function matchCsvKeywords(text, wordList, limit = 5) {
+function splitNonPersonalPosts(posts) {
+    const arr = Array.isArray(posts) ? posts : [];
+    const kept = [];
+    let excludedCount = 0;
+
+    arr.forEach(post => {
+        if (!post || typeof post !== 'object') return;
+        const candidate = post.post_text || post.text || '';
+        if (isPersonalDiaryOrRoutineNoise(candidate)) {
+            excludedCount += 1;
+        } else {
+            kept.push(post);
+        }
+    });
+
+    return { kept, excludedCount };
+}
+
+function matchCsvKeywords(text, wordList, limit = 8) {
     if (!text || !Array.isArray(wordList)) return [];
+    const normText = String(text).normalize('NFKC');
     const hits = [];
     const seen = new Set();
     for (const rawWord of wordList) {
-        const w = String(rawWord || '').trim();
-        if (!w || w.length < 2 || seen.has(w)) continue;
-        if (text.includes(w)) {
+        const w = String(rawWord || '').normalize('NFKC').trim();
+        if (!w || w.length < 2 || NOISE_MASTER_WORDS.has(w) || seen.has(w)) continue;
+        if (normText.includes(w)) {
             seen.add(w);
             hits.push(w);
             if (hits.length >= limit) break;
@@ -666,50 +1204,82 @@ function matchCsvKeywords(text, wordList, limit = 5) {
     return hits;
 }
 
-function renderCsvReaction(rawText) {
+function analyzeCsvReaction(rawText) {
     const cleanText = sanitizeUiPostText(rawText);
-    if (!cleanText) {
-        return '<div class="post-csv-match"><strong>CSV反応:</strong> なし</div>';
+    if (!cleanText || isPersonalDiaryOrRoutineNoise(cleanText)) {
+        return { excluded: true, placeHits: [], lifeHits: [], posHits: [], negHits: [], totalHits: 0 };
     }
-    if (isPersonalDiaryOrRoutineNoise(cleanText)) {
-        return '<div class="post-csv-match"><strong>CSV反応:</strong> 対象外（個人日記・感想・定型ログ）</div>';
-    }
+
     const placeHits = matchCsvKeywords(
         cleanText,
         [...(CSV_MASTER_DATA.cities || []), ...(CSV_MASTER_DATA.stations || []), ...(CSV_MASTER_DATA.towns || [])],
-        5
+        6
     );
+
     const lifeHits = [];
     const cats = CSV_MASTER_DATA.lifeCategories || {};
     Object.keys(cats).forEach(cat => {
         matchCsvKeywords(cleanText, cats[cat], 3).forEach(kw => {
-            lifeHits.push(`${cat}:${kw}`);
+            lifeHits.push({ category: cat, keyword: kw, label: `${cat}:${kw}` });
         });
     });
+
     const posHits = matchCsvKeywords(
         cleanText,
         [...(CSV_MASTER_DATA.sentiment?.positive || []), ...(CSV_MASTER_DATA.sentiment?.youthPositive || [])],
-        4
+        5
     );
     const negHits = matchCsvKeywords(
         cleanText,
         [...(CSV_MASTER_DATA.sentiment?.negative || []), ...(CSV_MASTER_DATA.sentiment?.youthNegative || [])],
-        4
+        5
     );
 
-    const parts = [];
-    if (placeHits.length > 0) parts.push(`地域・駅: ${placeHits.map(escapeHtml).join(', ')}`);
-    if (lifeHits.length > 0) parts.push(`生活課題: ${lifeHits.slice(0, 5).map(escapeHtml).join(', ')}`);
-    if (posHits.length > 0) parts.push(`ポジティブ語: ${posHits.map(escapeHtml).join(', ')}`);
-    if (negHits.length > 0) parts.push(`ネガティブ語: ${negHits.map(escapeHtml).join(', ')}`);
+    const totalHits = placeHits.length + lifeHits.length + posHits.length + negHits.length;
+    return { excluded: false, placeHits, lifeHits, posHits, negHits, totalHits };
+}
 
-    if (parts.length === 0) {
-        return `<div class="post-csv-match"><strong>CSV反応:</strong> 一致語なし</div>`;
+function renderCsvPills(words) {
+    return words.map(w => {
+        const safeText = escapeHtml(w);
+        const safeJs = escapeJsSingleQuote(w);
+        return `<span class="csv-hit-pill" title="クリックで検索" onclick="addTagToSearch('${safeJs}')">${safeText}</span>`;
+    }).join('');
+}
+
+function renderCsvReaction(rawText) {
+    const info = analyzeCsvReaction(rawText);
+    if (info.excluded) {
+        return '';
     }
-    return `<div class="post-csv-match"><strong>CSV反応:</strong> ${parts.join(' / ')}</div>`;
+    if (info.totalHits === 0) {
+        return '<div class="post-csv-match"><strong>CSV反応:</strong> マスタ語句の一致なし</div>';
+    }
+
+    const segments = [];
+    if (info.placeHits.length > 0) {
+        segments.push(`<span>地域・駅: ${renderCsvPills(info.placeHits)}</span>`);
+    }
+    if (info.lifeHits.length > 0) {
+        const lifePills = info.lifeHits.slice(0, 5).map(item => {
+            const safeText = escapeHtml(item.label);
+            const safeJs = escapeJsSingleQuote(item.keyword);
+            return `<span class="csv-hit-pill" title="クリックで「${escapeHtml(item.keyword)}」を検索" onclick="addTagToSearch('${safeJs}')">${safeText}</span>`;
+        }).join('');
+        segments.push(`<span>生活課題: ${lifePills}</span>`);
+    }
+    if (info.posHits.length > 0) {
+        segments.push(`<span>ポジティブ語: ${renderCsvPills(info.posHits)}</span>`);
+    }
+    if (info.negHits.length > 0) {
+        segments.push(`<span>ネガティブ語: ${renderCsvPills(info.negHits)}</span>`);
+    }
+
+    return `<div class="post-csv-match"><strong>CSV反応（${info.totalHits}件一致）:</strong> ${segments.join(' / ')}</div>`;
 }
 
 let currentPosts = [];
+let excludedPersonalCount = 0;
 let currentQueryTitle = "";
 let currentTabState = 'all';
 let customTags = ['神戸市', '三宮', '不満', '道路'];
@@ -746,9 +1316,9 @@ function parseSearchTerms(queryStr) {
     const normalized = String(queryStr).normalize('NFKC').trim();
     if (!normalized) return [];
     return normalized
-        .split(/[\s\u3000]+/)
+        .split(/[\s\u3000、,，]+/)
         .map(t => t.trim())
-        .filter(t => t.length > 0 && t.toUpperCase() !== 'AND');
+        .filter(t => t.length > 0 && t.toUpperCase() !== 'AND' && t.toUpperCase() !== 'OR');
 }
 
 function getPostSearchableText(post) {
@@ -762,21 +1332,29 @@ function getPostSearchableText(post) {
     return fields.filter(Boolean).join(' ').normalize('NFKC').toLowerCase();
 }
 
+function getMatchedTermsForPost(post, queryStr) {
+    const terms = parseSearchTerms(queryStr);
+    const hay = getPostSearchableText(post);
+    return terms.map(term => ({
+        term,
+        matched: hay.includes(term.toLowerCase())
+    }));
+}
+
 function filterPostsByTerms(posts, queryStr, mode = searchMode) {
     const cleanPosts = filterOutPersonalNoiseItems(Array.isArray(posts) ? posts : []);
     const terms = parseSearchTerms(queryStr);
     if (terms.length === 0) return cleanPosts;
 
-    const lowerTerms = terms.map(t => t.toLowerCase());
     if (mode === 'and') {
         return cleanPosts.filter(post => {
-            const hay = getPostSearchableText(post);
-            return lowerTerms.every(term => hay.includes(term));
+            const statuses = getMatchedTermsForPost(post, queryStr);
+            return statuses.length > 0 && statuses.every(s => s.matched);
         });
     }
     return cleanPosts.filter(post => {
-        const hay = getPostSearchableText(post);
-        return lowerTerms.some(term => hay.includes(term));
+        const statuses = getMatchedTermsForPost(post, queryStr);
+        return statuses.some(s => s.matched);
     });
 }
 
@@ -809,11 +1387,11 @@ function updateSearchModeUi() {
     if (orBtn) orBtn.classList.toggle('active', searchMode === 'or');
 
     if (searchMode === 'and') {
-        if (hintEl) hintEl.textContent = 'スペース区切りで複数語をすべて含む投稿を検索';
+        if (hintEl) hintEl.textContent = 'スペース・読点区切りで複数語をすべて含む投稿を検索';
         if (inputEl) inputEl.placeholder = 'AND検索（例: 道路 三宮）...';
     } else {
-        if (hintEl) hintEl.textContent = 'スペース区切りでいずれかの語を含む投稿を検索';
-        if (inputEl) inputEl.placeholder = 'OR検索（例: 道路, バス, 三宮）...';
+        if (hintEl) hintEl.textContent = 'スペース・読点区切りでいずれかの語を含む投稿を検索';
+        if (inputEl) inputEl.placeholder = 'OR検索（例: 道路 三宮）...';
     }
 }
 
@@ -823,7 +1401,9 @@ async function setSearchMode(newMode) {
     updateSearchModeUi();
 
     if (currentQueryTitle && lastRawSearchPosts.length > 0) {
-        currentPosts = filterPostsByTerms(lastRawSearchPosts, currentQueryTitle, searchMode);
+        const split = splitNonPersonalPosts(lastRawSearchPosts);
+        excludedPersonalCount = split.excludedCount;
+        currentPosts = filterPostsByTerms(split.kept, currentQueryTitle, searchMode);
         renderPostsContainer(currentQueryTitle, currentPosts, currentTabState, currentHistoryId);
     }
 }
@@ -864,6 +1444,14 @@ function handleSearchKeyDown(event) {
     }
 }
 
+function quickSearch(queryText) {
+    const input = document.getElementById('searchInput');
+    if (input) {
+        input.value = queryText;
+        executeSearch();
+    }
+}
+
 async function executeSearch() {
     if (isSearching) return;
 
@@ -889,8 +1477,10 @@ async function executeSearch() {
 
         currentQueryTitle = query;
         const rawPosts = data.results && data.results.posts ? data.results.posts : (data.posts || []);
-        lastRawSearchPosts = filterOutPersonalNoiseItems(rawPosts);
-        currentPosts = filterPostsByTerms(lastRawSearchPosts, currentQueryTitle, searchMode);
+        lastRawSearchPosts = Array.isArray(rawPosts) ? rawPosts : [];
+        const split = splitNonPersonalPosts(lastRawSearchPosts);
+        excludedPersonalCount = split.excludedCount;
+        currentPosts = filterPostsByTerms(split.kept, currentQueryTitle, searchMode);
         currentHistoryId = data.history_id || '';
         currentTabState = 'all';
 
@@ -925,12 +1515,12 @@ function renderTags() {
         html += `
             <span class="tag">
                 <span onclick="addTagToSearch('${safeTagJs}')">${safeTagText}</span>
-                <button class="tag-delete" onclick="event.stopPropagation(); removeTag(${index})" title="削除">×</button>
+                <button type="button" class="tag-delete" onclick="event.stopPropagation(); removeTag(${index})" title="削除">×</button>
             </span>
         `;
     });
 
-    html += `<button class="add-tag-btn" onclick="showAddTagInput()">+ 追加</button>`;
+    html += `<button type="button" class="add-tag-btn" onclick="showAddTagInput()">+ 追加</button>`;
     container.innerHTML = html;
 }
 
@@ -944,7 +1534,7 @@ function showAddTagInput() {
         html += `
             <span class="tag">
                 <span onclick="addTagToSearch('${safeTagJs}')">${safeTagText}</span>
-                <button class="tag-delete" onclick="event.stopPropagation(); removeTag(${index})" title="削除">×</button>
+                <button type="button" class="tag-delete" onclick="event.stopPropagation(); removeTag(${index})" title="削除">×</button>
             </span>
         `;
     });
@@ -952,7 +1542,7 @@ function showAddTagInput() {
     html += `
         <span class="tag-input-form">
             <input type="text" id="newTagInput" placeholder="キーワード" onkeydown="if(event.key === 'Enter') confirmAddTag()">
-            <button onclick="confirmAddTag()">追加</button>
+            <button type="button" onclick="confirmAddTag()">追加</button>
         </span>
     `;
     container.innerHTML = html;
@@ -992,7 +1582,7 @@ function addTagToSearch(tag) {
 
 function renderHashtags(text) {
     const cleanText = sanitizeUiPostText(text);
-    if (!cleanText) return '';
+    if (!cleanText || isPersonalDiaryOrRoutineNoise(cleanText)) return '';
     const matches = cleanText.match(/#[\w\u3000-\u30ff\u4e00-\u9faf]+/g);
     if (!matches || matches.length === 0) return '';
 
@@ -1045,7 +1635,7 @@ function renderSilentMajorityGauge(rawScore) {
             </div>
             <div class="post-gauge-zone-note">
                 <span class="post-zone-box">対象ゾーン (-0.5 〜 -0.3)</span>
-                <span style="font-weight: 700; color: ${isZone ? '#b91c1c' : '#3c4043'} !important;">${escapeHtml(statusText)}</span>
+                <span style="font-weight: 700; color: ${isZone ? '#b45309' : '#334155'};">${escapeHtml(statusText)}</span>
             </div>
         </div>
     `;
@@ -1067,7 +1657,7 @@ function getFilteredPostsByGauge(posts) {
 
 function applyGaugePreset(preset) {
     if (preset === 'constructive') {
-        if (Math.abs(gaugeMinScore - (-0.50)) < 0.01 && Math.abs(gaugeMaxScore - (-0.30)) < 0.01) {
+        if (Math.abs(gaugeMinScore - (-0.50)) < 0.005 && Math.abs(gaugeMaxScore - (-0.30)) < 0.005) {
             gaugeMinScore = -1.00;
             gaugeMaxScore = 1.00;
         } else {
@@ -1075,7 +1665,7 @@ function applyGaugePreset(preset) {
             gaugeMaxScore = -0.30;
         }
     } else if (preset === 'negative') {
-        if (Math.abs(gaugeMinScore - (-1.00)) < 0.01 && Math.abs(gaugeMaxScore - (-0.15)) < 0.01) {
+        if (Math.abs(gaugeMinScore - (-1.00)) < 0.005 && Math.abs(gaugeMaxScore - (-0.15)) < 0.005) {
             gaugeMinScore = -1.00;
             gaugeMaxScore = 1.00;
         } else {
@@ -1083,7 +1673,7 @@ function applyGaugePreset(preset) {
             gaugeMaxScore = -0.15;
         }
     } else if (preset === 'neutral') {
-        if (Math.abs(gaugeMinScore - (-0.15)) < 0.01 && Math.abs(gaugeMaxScore - 0.15) < 0.01) {
+        if (Math.abs(gaugeMinScore - (-0.15)) < 0.005 && Math.abs(gaugeMaxScore - 0.15) < 0.005) {
             gaugeMinScore = -1.00;
             gaugeMaxScore = 1.00;
         } else {
@@ -1091,16 +1681,27 @@ function applyGaugePreset(preset) {
             gaugeMaxScore = 0.15;
         }
     } else if (preset === 'positive') {
-        if (Math.abs(gaugeMinScore - 0.20) < 0.01 && Math.abs(gaugeMaxScore - 1.00) < 0.01) {
+        if (Math.abs(gaugeMinScore - 0.15) < 0.005 && Math.abs(gaugeMaxScore - 1.00) < 0.005) {
             gaugeMinScore = -1.00;
             gaugeMaxScore = 1.00;
         } else {
-            gaugeMinScore = 0.20;
+            gaugeMinScore = 0.15;
             gaugeMaxScore = 1.00;
         }
     } else {
         gaugeMinScore = -1.00;
         gaugeMaxScore = 1.00;
+    }
+    refreshFilteredListView();
+}
+
+function stepGaugeBound(which, delta) {
+    if (which === 'min') {
+        const nextMin = Math.max(-1.0, Math.min(gaugeMaxScore, Number((gaugeMinScore + delta).toFixed(2))));
+        gaugeMinScore = nextMin;
+    } else if (which === 'max') {
+        const nextMax = Math.max(gaugeMinScore, Math.min(1.0, Number((gaugeMaxScore + delta).toFixed(2))));
+        gaugeMaxScore = nextMax;
     }
     refreshFilteredListView();
 }
@@ -1150,7 +1751,7 @@ function refreshFilteredListView() {
         bandEl.style.width = `${widthPct.toFixed(1)}%`;
 
         bandEl.classList.remove('pos-mode', 'mixed-mode');
-        if (gaugeMaxScore <= -0.10) {
+        if (gaugeMaxScore <= -0.15) {
             // 赤色（ネガティブ帯）
         } else if (gaugeMinScore >= 0.15) {
             bandEl.classList.add('pos-mode');
@@ -1159,10 +1760,10 @@ function refreshFilteredListView() {
         }
     }
 
-    const isNegActive = Math.abs(gaugeMinScore - (-1.00)) < 0.01 && Math.abs(gaugeMaxScore - (-0.15)) < 0.01;
-    const isTargetZoneActive = Math.abs(gaugeMinScore - (-0.50)) < 0.01 && Math.abs(gaugeMaxScore - (-0.30)) < 0.01;
-    const isMidActive = Math.abs(gaugeMinScore - (-0.15)) < 0.01 && Math.abs(gaugeMaxScore - 0.15) < 0.01;
-    const isPosActive = Math.abs(gaugeMinScore - 0.20) < 0.01 && Math.abs(gaugeMaxScore - 1.00) < 0.01;
+    const isNegActive = Math.abs(gaugeMinScore - (-1.00)) < 0.005 && Math.abs(gaugeMaxScore - (-0.15)) < 0.005;
+    const isTargetZoneActive = Math.abs(gaugeMinScore - (-0.50)) < 0.005 && Math.abs(gaugeMaxScore - (-0.30)) < 0.005;
+    const isMidActive = Math.abs(gaugeMinScore - (-0.15)) < 0.005 && Math.abs(gaugeMaxScore - 0.15) < 0.005;
+    const isPosActive = Math.abs(gaugeMinScore - 0.15) < 0.005 && Math.abs(gaugeMaxScore - 1.00) < 0.005;
 
     const negScaleBtn = document.getElementById('gaugeScaleNegBtn');
     const zoneScaleBtn = document.getElementById('gaugeScaleZoneBtn');
@@ -1170,10 +1771,7 @@ function refreshFilteredListView() {
     const posScaleBtn = document.getElementById('gaugeScalePosBtn');
 
     if (negScaleBtn) negScaleBtn.classList.toggle('active-scale', isNegActive);
-    if (zoneScaleBtn) {
-        zoneScaleBtn.classList.toggle('active-zone', isTargetZoneActive);
-        zoneScaleBtn.classList.toggle('active-scale', isTargetZoneActive);
-    }
+    if (zoneScaleBtn) zoneScaleBtn.classList.toggle('active-scale', isTargetZoneActive);
     if (midScaleBtn) midScaleBtn.classList.toggle('active-scale', isMidActive);
     if (posScaleBtn) posScaleBtn.classList.toggle('active-scale', isPosActive);
 
@@ -1184,6 +1782,8 @@ function refreshFilteredListView() {
         let scoreSum = 0;
         let scoreCnt = 0;
         let zoneCnt = 0;
+        let csvHitPostsCnt = 0;
+        const lifeCatCounts = {};
 
         filtered.forEach(p => {
             if (p.sentiment_score !== undefined && p.sentiment_score !== null && p.sentiment_score !== '') {
@@ -1194,14 +1794,34 @@ function refreshFilteredListView() {
                     if (s >= -0.50 && s <= -0.30) zoneCnt += 1;
                 }
             }
+            const body = sanitizeUiPostText(p.post_text || p.text || '');
+            const csvInfo = analyzeCsvReaction(body);
+            if (!csvInfo.excluded && csvInfo.totalHits > 0) {
+                csvHitPostsCnt += 1;
+            }
+            csvInfo.lifeHits.forEach(item => {
+                lifeCatCounts[item.category] = (lifeCatCounts[item.category] || 0) + 1;
+            });
         });
 
         const avgScoreText = scoreCnt > 0 ? (scoreSum / scoreCnt).toFixed(2) : '-';
+        const topLifeCats = Object.entries(lifeCatCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([cat, cnt]) => `<span class="csv-hit-pill" onclick="addTagToSearch('${escapeJsSingleQuote(cat)}')">${escapeHtml(cat)} (${cnt})</span>`)
+            .join('');
+
         statsSlot.innerHTML = `
             <div class="observation-stats">
-                <div class="obs-chip">観察対象: <strong>${filtered.length}</strong> / ${baseCleanPosts.length}件</div>
+                <div class="obs-chip">表示対象: <strong>${filtered.length}</strong> / ${baseCleanPosts.length}件</div>
+                <div class="obs-chip">個人投稿非表示: <strong>${excludedPersonalCount}</strong>件</div>
                 <div class="obs-chip">対象帯(-0.50〜-0.30): <strong>${zoneCnt}</strong>件</div>
                 <div class="obs-chip">平均スコア: <strong>${avgScoreText}</strong></div>
+                <div class="obs-chip">CSV反応あり: <strong>${csvHitPostsCnt}</strong>件</div>
+            </div>
+            <div class="csv-summary-bar">
+                <span class="csv-summary-title">CSV生活課題ヒット:</span>
+                ${topLifeCats || '<span>該当カテゴリなし</span>'}
             </div>
         `;
     }
@@ -1214,16 +1834,27 @@ function refreshFilteredListView() {
 function buildPostsItemsHtml(posts) {
     const cleanPosts = filterOutPersonalNoiseItems(posts);
     if (!cleanPosts || cleanPosts.length === 0) {
-        return `<p style="color:#5f6368; font-size:13px; padding: 12px 0; margin: 0;">現在のゲージ条件に一致する投稿データが見つかりませんでした。</p>`;
+        return `<p style="color:#64748b; font-size:13px; padding: 14px 4px; margin: 0;">表示対象となる投稿データが見つかりませんでした（個人投稿は非表示に設定されています）。</p>`;
     }
+
+    const terms = parseSearchTerms(currentQueryTitle);
 
     return cleanPosts.map((post) => {
         const rawOriginalText = sanitizeUiPostText(post.post_text || post.text || '');
-        if (!rawOriginalText) return '';
+        if (!rawOriginalText || isPersonalDiaryOrRoutineNoise(rawOriginalText)) return '';
 
         const originalText = highlightTextHtml(rawOriginalText, currentQueryTitle);
         const gaugeHtml = renderSilentMajorityGauge(post.sentiment_score);
         const tagsHtml = renderHashtags(rawOriginalText);
+
+        const matchStatuses = getMatchedTermsForPost(post, currentQueryTitle);
+        const matchBadgesHtml = terms.length > 0
+            ? '<div class="term-match-badges">' + matchStatuses.map(s => {
+                const cls = s.matched ? 'hit' : 'miss';
+                const mark = s.matched ? '✓' : '−';
+                return `<span class="term-hit-badge ${cls}">${mark} ${escapeHtml(s.term)}</span>`;
+            }).join('') + '</div>'
+            : '<span></span>';
 
         let dateStr = '';
         if (post.collected_at) {
@@ -1233,7 +1864,7 @@ function buildPostsItemsHtml(posts) {
             }
         }
 
-        let scoreBadge = '<span class="post-score-pill">未分類</span>';
+        let scoreBadge = '<span class="post-score-pill">スコア未設定</span>';
         if (post.sentiment_score !== undefined && post.sentiment_score !== null && post.sentiment_score !== '') {
             const sScore = parseFloat(post.sentiment_score);
             if (!Number.isNaN(sScore)) {
@@ -1256,6 +1887,7 @@ function buildPostsItemsHtml(posts) {
             <div class="post-item">
                 <div class="post-header">
                     <div class="post-top-row">
+                        ${matchBadgesHtml}
                         ${scoreBadge}
                     </div>
                     <div class="post-original">${originalText}</div>
@@ -1389,7 +2021,12 @@ function startNewSearch() {
         displayArea.innerHTML = `
             <div class="welcome-container" id="welcomeView">
                 <h1 class="welcome-title">神戸市 SNS分析アシスタント</h1>
-                <p class="welcome-subtitle">分析したいキーワードやタグを選択・入力してください</p>
+                <p class="welcome-subtitle">個人投稿を除外し、AND/OR検索と感情ゲージ操作で地域課題や住民の声を確認できます。</p>
+                <div class="welcome-quick-tips">
+                    <button type="button" class="welcome-tip-chip" onclick="quickSearch('神戸市 道路')">AND例: 神戸市 道路</button>
+                    <button type="button" class="welcome-tip-chip" onclick="quickSearch('三宮 バス')">三宮 バス</button>
+                    <button type="button" class="welcome-tip-chip" onclick="quickSearch('不満')">不満</button>
+                </div>
             </div>
         `;
     }
@@ -1397,6 +2034,7 @@ function startNewSearch() {
     const input = document.getElementById('searchInput');
     if (input) input.value = '';
     currentPosts = [];
+    excludedPersonalCount = 0;
     lastRawSearchPosts = [];
     currentHistoryId = null;
     gaugeMinScore = -1.0;
@@ -1406,50 +2044,35 @@ function startNewSearch() {
     }
 }
 
-async function switchSentimentTab(sentimentType) {
-    if (!currentHistoryId) {
-        alert("検索結果が読み込まれていません。");
-        return;
-    }
-    try {
-        const response = await fetch(`${API_BASE_URL}/api/history/${encodeURIComponent(currentHistoryId)}?sentiment=${encodeURIComponent(sentimentType)}`);
-        if (!response.ok) throw new Error("データの取得に失敗しました");
-
-        const data = await response.json();
-        const posts = filterOutPersonalNoiseItems(data.results && data.results.posts ? data.results.posts : []);
-
-        currentPosts = posts;
-        currentTabState = sentimentType;
-        renderPostsContainer(currentQueryTitle, currentPosts, currentTabState, currentHistoryId);
-    } catch (error) {
-        console.error("感情タブ切り替えエラー:", error);
-        alert("感情別のデータ切り替えに失敗しました。");
-    }
-}
-
 function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId = '') {
     const displayArea = document.getElementById('mainDisplayArea');
     if (!displayArea) return;
     displayArea.style.justifyContent = 'flex-start';
 
-    currentPosts = filterOutPersonalNoiseItems(Array.isArray(posts) ? posts : []);
+    const split = splitNonPersonalPosts(Array.isArray(posts) ? posts : []);
+    excludedPersonalCount = split.excludedCount;
+    currentPosts = split.kept;
     currentTabState = currentTab;
 
     const initialLeft = (((gaugeMinScore + 1.0) / 2.0) * 100).toFixed(1);
-    const initialWidth = Math.max(1, (((gaugeMaxScore - gaugeMinScore) / 2.0) * 100)).toFixed(1);
+    const initialWidth = Math.max(1.5, (((gaugeMaxScore - gaugeMinScore) / 2.0) * 100)).toFixed(1);
 
     const terms = parseSearchTerms(queryTitle);
+    const joinLabel = searchMode.toUpperCase();
     const termBadgesHtml = terms.length > 0
-        ? terms.map(t => `<span class="result-term-badge">${escapeHtml(t)}</span>`).join(`<span style="font-size:11px; font-weight:700; color:#0f766e; margin-right:4px;">${searchMode.toUpperCase()}</span>`)
+        ? terms.map((t, i) => {
+            const sep = i < terms.length - 1 ? `<span class="result-join-sep">${joinLabel}</span>` : '';
+            return `<span class="result-term-badge">${escapeHtml(t)}</span>${sep}`;
+        }).join('')
         : `<span class="result-term-badge">${escapeHtml(queryTitle)}</span>`;
 
     displayArea.innerHTML = `
         <div class="analysis-card" style="width: 100%; box-sizing: border-box;">
             <div class="result-query-banner">
-                <div>
+                <div class="result-query-left">
                     <span class="result-op-badge">${searchMode.toUpperCase()}検索</span>
-                    <span style="margin-left: 6px;">条件:</span>
-                    <span style="margin-left: 4px;">${termBadgesHtml}</span>
+                    <span>条件:</span>
+                    ${termBadgesHtml}
                 </div>
                 <div style="display:flex; gap:6px;">
                     <button type="button" class="search-mode-btn ${searchMode === 'and' ? 'active' : ''}" onclick="setSearchMode('and')">AND</button>
@@ -1459,35 +2082,54 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
 
             <div class="interactive-gauge-panel">
                 <div class="interactive-gauge-top">
-                    <span class="interactive-gauge-heading">ゲージバー操作で投稿傾向を観察</span>
+                    <span class="interactive-gauge-heading">感情スコア・潜在不満ゲージバー</span>
+                    <button type="button" class="gauge-reset-btn" onclick="applyGaugePreset('all')">全範囲 (-1.00〜+1.00) に戻す</button>
                 </div>
 
                 <div class="gauge-scale-header">
                     <button type="button" id="gaugeScaleNegBtn" class="gauge-scale-pill gauge-scale-neg gauge-scale-btn" onclick="applyGaugePreset('negative')" title="クリックでネガティブ帯（-1.00 〜 -0.15）を選択">-1.00 ネガティブ</button>
-                    <button type="button" id="gaugeScaleZoneBtn" class="gauge-scale-pill gauge-scale-zone gauge-scale-zone-btn gauge-scale-btn" onclick="applyGaugePreset('constructive')" title="クリックで -0.50 〜 -0.30 を選択">対象帯 (-0.50〜-0.30)</button>
+                    <button type="button" id="gaugeScaleZoneBtn" class="gauge-scale-pill gauge-scale-zone gauge-scale-btn" onclick="applyGaugePreset('constructive')" title="クリックで対象帯（-0.50 〜 -0.30）を選択">対象帯 (-0.50〜-0.30)</button>
                     <button type="button" id="gaugeScaleMidBtn" class="gauge-scale-pill gauge-scale-mid gauge-scale-btn" onclick="applyGaugePreset('neutral')" title="クリックで中立帯（-0.15 〜 +0.15）を選択">0.00 中立</button>
-                    <button type="button" id="gaugeScalePosBtn" class="gauge-scale-pill gauge-scale-pos gauge-scale-btn" onclick="applyGaugePreset('positive')" title="クリックでポジティブ帯（+0.20 〜 +1.00）を選択">+1.00 ポジティブ</button>
+                    <button type="button" id="gaugeScalePosBtn" class="gauge-scale-pill gauge-scale-pos gauge-scale-btn" onclick="applyGaugePreset('positive')" title="クリックでポジティブ帯（+0.15 〜 +1.00）を選択">+1.00 ポジティブ</button>
                 </div>
-                <div class="band-preview-bar" title="選択中の感情スコア帯域 (-1.00 〜 +1.00)">
-                    <div class="band-preview-constructive-hint"></div>
-                    <div class="band-preview-zero" title="中立 0.00"></div>
-                    <div id="bandPreviewActiveBar" class="band-preview-active" style="left: ${initialLeft}%; width: ${initialWidth}%;"></div>
+
+                <div class="band-preview-wrap">
+                    <div class="band-preview-bar" title="選択中の感情スコア帯域 (-1.00 〜 +1.00)">
+                        <div class="band-preview-constructive-hint"></div>
+                        <div class="band-preview-zero" title="中立 0.00"></div>
+                        <div id="bandPreviewActiveBar" class="band-preview-active" style="left: ${initialLeft}%; width: ${initialWidth}%;"></div>
+                    </div>
+                    <div class="band-axis-ticks">
+                        <span class="band-tick-label" style="left: 0%; transform: translateX(0);">-1.00</span>
+                        <span class="band-tick-label" style="left: 25%;">-0.50</span>
+                        <span class="band-tick-label" style="left: 35%;">-0.30</span>
+                        <span class="band-tick-label" style="left: 50%;">0.00</span>
+                        <span class="band-tick-label" style="left: 100%; transform: translateX(-100%);">+1.00</span>
+                    </div>
                 </div>
 
                 <div class="slider-grid">
                     <div class="slider-box">
                         <div class="slider-label-row">
                             <span>感情スコア 下限</span>
-                            <span id="gaugeMinScoreVal" class="slider-value">${gaugeMinScore.toFixed(2)}</span>
+                            <div class="slider-controls-right">
+                                <button type="button" class="step-btn" onclick="stepGaugeBound('min', -0.01)" title="-0.01">−</button>
+                                <span id="gaugeMinScoreVal" class="slider-value">${gaugeMinScore.toFixed(2)}</span>
+                                <button type="button" class="step-btn" onclick="stepGaugeBound('min', 0.01)" title="+0.01">+</button>
+                            </div>
                         </div>
-                        <input id="gaugeMinScoreInput" type="range" min="-1" max="1" step="0.05" value="${gaugeMinScore}" class="range-slider" oninput="onGaugeSliderChange()">
+                        <input id="gaugeMinScoreInput" type="range" min="-1" max="1" step="0.01" value="${gaugeMinScore}" class="range-slider" oninput="onGaugeSliderChange()">
                     </div>
                     <div class="slider-box">
                         <div class="slider-label-row">
                             <span>感情スコア 上限</span>
-                            <span id="gaugeMaxScoreVal" class="slider-value">${gaugeMaxScore.toFixed(2)}</span>
+                            <div class="slider-controls-right">
+                                <button type="button" class="step-btn" onclick="stepGaugeBound('max', -0.01)" title="-0.01">−</button>
+                                <span id="gaugeMaxScoreVal" class="slider-value">${gaugeMaxScore.toFixed(2)}</span>
+                                <button type="button" class="step-btn" onclick="stepGaugeBound('max', 0.01)" title="+0.01">+</button>
+                            </div>
                         </div>
-                        <input id="gaugeMaxScoreInput" type="range" min="-1" max="1" step="0.05" value="${gaugeMaxScore}" class="range-slider" oninput="onGaugeSliderChange()">
+                        <input id="gaugeMaxScoreInput" type="range" min="-1" max="1" step="0.01" value="${gaugeMaxScore}" class="range-slider" oninput="onGaugeSliderChange()">
                     </div>
                 </div>
 
@@ -1499,11 +2141,6 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
     `;
 
     refreshFilteredListView();
-}
-
-function toggleLogicTree() {
-    // 詳細ツリーは非表示に設定済み
-    return;
 }
 
 async function handleLogout() {

@@ -8,9 +8,7 @@ from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Literal, Optional, Set, Tuple
-import re
-from typing import Dict, List, Optional, Pattern, Tuple, Union
+from typing import Any, Deque, Dict, List, Literal, Optional, Pattern, Set, Tuple
 
 import resend
 import uvicorn
@@ -71,17 +69,20 @@ DEFAULT_DETECT_KEYWORDS: List[str] = [
     "事故", "騒音", "人口減少", "補助金",
 ]
 
+_AND_OPERATOR_RE = re.compile(r"(?:\s+(?:AND|and|OR|or|＆|&&)\s+|＆＆)")
+_KEYWORD_SPLIT_RE = re.compile(r"[\s,、，\u3000]+")
+
 
 def parse_and_keywords(query: Optional[str]) -> List[str]:
     """
-    AND検索用のクエリ文字列をキーワードリストに分割する。
+    AND検索用のクエリ文字列をキーワードリストに分割する（重複除去・順序維持）。
     例: "神戸市 バス" / "神戸市,危険" / "神戸市、バス" / "神戸市 AND 危険"
     """
     raw = str(query or "").strip()
     if not raw:
         return []
-    normalized = re.sub(r"\s+(?:AND|and|OR|or|＆|&&)\s+", " ", raw)
-    parts = re.split(r"[\s,、， ]+", normalized)
+    normalized = _AND_OPERATOR_RE.sub(" ", raw)
+    parts = _KEYWORD_SPLIT_RE.split(normalized)
     keywords: List[str] = []
     for part in parts:
         token = part.strip()
@@ -91,7 +92,7 @@ def parse_and_keywords(query: Optional[str]) -> List[str]:
 
 
 def matches_all_keywords(text: Optional[str], keywords: List[str]) -> bool:
-    """投稿文（post_text）が指定されたキーワードをすべて含む場合のみ True を返す"""
+    """投稿文（post_text）が指定されたANDキーワードをすべて含む場合のみ True を返す"""
     raw = str(text or "").strip()
     valid_keywords = [str(k).strip() for k in (keywords or []) if str(k).strip()]
     if not raw or not valid_keywords:
@@ -115,7 +116,7 @@ def match_keywords_in_text(
         k = str(kw or "").strip()
         if not k:
             continue
-        if k in raw or k.lower() in lowered:
+        if (k in raw) or (k.lower() in lowered):
             if k not in matched:
                 matched.append(k)
     return matched
@@ -128,7 +129,7 @@ def filter_posts_by_keywords_and(
 ) -> List[Dict[str, Any]]:
     """投稿文リストに対してAND条件（指定キーワードすべて一致）で照合し、条件に合う投稿を返す"""
     results: List[Dict[str, Any]] = []
-    target_keywords = [str(k).strip() for k in (keywords or []) if str(k).strip()]
+    target_keywords = parse_and_keywords(" ".join(keywords)) if keywords else []
 
     for idx, raw_text in enumerate(posts or [], start=1):
         text = str(raw_text or "").strip()
@@ -244,28 +245,28 @@ class SecurityEvent:
     detail: str = ""
 
 
-XSS_PATTERNS = [
-    re.compile(r"<\s*script ", re.IGNORECASE),
+XSS_PATTERNS: List[Pattern[str]] = [
+    re.compile(r"<\s*script\b", re.IGNORECASE),
     re.compile(r"javascript\s*:", re.IGNORECASE),
     re.compile(r"on(error|onload|onclick|mouseover)\s*=", re.IGNORECASE),
 ]
 
-SQLI_PATTERNS = [
+SQLI_PATTERNS: List[Pattern[str]] = [
     re.compile(
-        r"( UNION \s+ SELECT | SELECT .+ FROM | DROP \s+ TABLE | INSERT \s+ INTO )",
-        re.IGNORECASE,
+        r"(\bUNION\s+SELECT\b|\bSELECT\b.+\bFROM\b|\bDROP\s+TABLE\b|\bINSERT\s+INTO\b)",
+        re.IGNORECASE | re.DOTALL,
     ),
-        r"(--|/\*|\*/|;\s*(shutdown|xp_cmdshell))",
-        r"('\s*OR\s+'1'\s*=\s*'1'|\"\s*OR\s+\"1\"\s*=\s*\"1\")",
+    re.compile(r"(--|/\*|\*/|;\s*(shutdown|xp_cmdshell))", re.IGNORECASE),
+    re.compile(r"('\s*OR\s+'1'\s*=\s*'1'|\"\s*OR\s+\"1\"\s*=\s*\"1\")", re.IGNORECASE),
 ]
 
-TRAVERSAL_PATTERNS = [
-    re.compile(r"(\.\./|\.\.\|%2e%2e%2f|%2e%2e/)", re.IGNORECASE),
-        r"(/etc/passwd|/windows/win\.ini)",
+TRAVERSAL_PATTERNS: List[Pattern[str]] = [
+    re.compile(r"(\.\./|\.\.\\|%2e%2e%2f|%2e%2e/)", re.IGNORECASE),
+    re.compile(r"(/etc/passwd|/windows/win\.ini)", re.IGNORECASE),
 ]
 
-SUSPICIOUS_UA_PATTERNS = [
-        r"(sqlmap|nikto|nmap|masscan|acunetix|dirbuster|gobuster)",
+SUSPICIOUS_UA_PATTERNS: List[Pattern[str]] = [
+    re.compile(r"(sqlmap|nikto|nmap|masscan|acunetix|dirbuster|gobuster)", re.IGNORECASE),
 ]
 
 
@@ -294,8 +295,8 @@ def inspect_request_for_waf(
 ) -> Optional[Tuple[str, str]]:
     ua = headers.get("user-agent", "")
     for pat in SUSPICIOUS_UA_PATTERNS:
-     if re.search(pat, ua, re.IGNORECASE):
-       return ("SUSPICIOUS_UA", f"User-Agent matched: {ua[:80]}")
+        if pat.search(ua):
+            return ("SUSPICIOUS_UA", f"User-Agent matched: {ua[:80]}")
 
     target_path_query = f"{path}?{query}" if query else path
     for pat in TRAVERSAL_PATTERNS:
@@ -1045,7 +1046,7 @@ def _sanitize_report_payload(report: Any) -> Any:
 
 
 _SIMILARITY_STOP_CHARS_RE = re.compile(r"[\s\W_]+", flags=re.UNICODE)
-_URL_MENTION_HASHTAG_RE = re.compile(r"(https?://\S+|@[\w_]+|#[\w　-ヿ一-龯]+)")
+_URL_MENTION_HASHTAG_RE = re.compile(r"(https?://\S+|@[\w_]+|#[\w -ヿ一-龯]+)")
 
 
 def _normalize_similarity_text(text: str) -> str:
@@ -1417,8 +1418,8 @@ def get_posts_test_matched(
 
 @app.post("/api/collect")
 async def trigger_collection(
+    background_tasks: BackgroundTasks,
     req: Optional[CollectionRequest] = None,
-    background_tasks: BackgroundTasks = BackgroundTasks(),
     _user: Optional[Dict[str, Any]] = Depends(require_authenticated_user),
 ):
     tags = req.tags if req and req.tags else ["神戸", "三宮", "道路", "不満"]
@@ -2013,4 +2014,4 @@ def get_keywords():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
-    uvicorn.run("main_and_only:app", host="0.0.0.0", port=port)
+    uvicorn.run(app, host="0.0.0.0", port=port)

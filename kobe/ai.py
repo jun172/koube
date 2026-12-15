@@ -45,7 +45,7 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
 
 # ポジティブ・中立・ネガティブを含めて精製対象とするため、デフォルトは全感情レンジ（-1.0 〜 +1.0）
 POLICY_COMPLAINT_SCORE_MIN = -0.5
-POLICY_COMPLAINT_SCORE_MAX = -0.3
+POLICY_COMPLAINT_SCORE_MAX = -0.4
 DEFAULT_SENTIMENT_SCORE_MIN = -1.0
 DEFAULT_SENTIMENT_SCORE_MAX = 1.0
 DEFAULT_BATCH_SIZE = 50
@@ -484,63 +484,60 @@ VALID_KOBE_UNITS: Set[str] = {
     unit for units in KOBE_ORG_STRUCTURE.values() for unit in units
 }
 
-VALID_POLICY_LEVERS = {
-    "インフラ・公共事業整備",
-    "制度・条例・補助設計",
-    "予算配分・重点投資",
-    "行政サービス・窓口/DX改善",
-    "施設・交通の運用改善",
-}
-
 _ORG_CATALOG_TEXT = "\n".join(
     f"- {bureau}: {', '.join(units)}"
     for bureau, units in KOBE_ORG_STRUCTURE.items()
 )
 
-SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析およびスパム/ノイズ除去の専門家です。
-本システムは「スパム・広告・事件ニュース転載・野次・個人の日記/自分へのツッコミ/単なる感想・定型運用ログ・神戸市無関係投稿だらけのSNS投稿を、2026年（令和8年）10月現在の神戸市組織と施策手段に照らし、神戸市役所が対応・検討できる神戸市関連シグナル（ポジティブ評価・中立的な指摘/情報・不満/改善要望）へ精製するフィルター」です。
+SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析およびノイズ除去の専門家です。
+本システムの使命は、SNSの雑多な投稿から「2026年（令和8年）10月現在の神戸市組織が、具体的に調査・対応・政策検討を行える『実質的な市民シグナル』」のみを極めて厳格に抽出することです。
 
-スパム・宣伝・アフィリエイト・懸賞・ボット定型文・ニュース記事の拡散・個人の野次や冷やかし・自分へのツッコミや個人日記/日常行動メモ・単なる感想やファン実況・定型運用ログ・神戸市と関係のない投稿は必ず除外してください。
-入力の各要素は「投稿文（text）」のみを対象に判定してください。
-神戸市役所が対応・所管できる業務・施設・施策・窓口に関わる建設的または実質的な投稿のみを、ポジティブ・中立・ネガティブ問わず精製対象として判定してください。
+【基本原則：迷ったら必ず除外（False）にする】
+「神戸市に関係があるかもしれない」「少しは参考になるかもしれない」レベルの曖昧な投稿は、すべてノイズとして除外してください。以下の【合格条件（すべて満たす必要あり）】を100%満たす投稿のみを抽出対象とします。
 
-出力トークン節約のため、入力テキスト本文（text）は出力に含めないでください。
+# 1. 合格条件（ホワイトリスト：これらを全て満たさない投稿は即除外）
+1. **明確な主語・対象**：投稿文（text）単体から、神戸市役所・市立施設・市営交通・神戸市事業・市内の公共インフラのいずれかに対する言及であることが客観的に読み取れること（他都市の同名地名や文脈不明な指示語「これ」「あれ」のみの投稿は除外）。
+2. **具体的な事象・意見の存在**：単なる感情（「好き」「最悪」「やばい」）、日常の報告・通過メモ（「〜に行った」「〜を通った」「〜食べた」）、気象実況（「雨すごい」）、運行・車両メモではなく、**「何が・どうなっているか（具体的事実・体験・要望・評価）」**が記述されていること。
+3. **神戸市の所管権限**：兵庫県・国・民間企業・個人の問題ではなく、以下の神戸市組織のいずれかが権限を持って対応・検討できる内容であること。
 
-# 1. 2026年（令和8年）10月現在の神戸市組織一覧（局・室・区役所/支所・消防/公営企業・委員会/事務局 → 部・課・事業所）
-以下の組織・神戸市政/市営バス・地下鉄/市立施設/市事業・市役所窓口のいずれにも該当しない投稿（他自治体、県・国・民間・個人間の無関係な投稿、スパム・宣伝・事件ニュースや野次、個人の日記・感想・雑談など）は、必ず `is_kobe_issue: false`、`is_city_actionable: false`、`responsible_bureau: null`、`responsible_unit: null` として除外してください。
 {_ORG_CATALOG_TEXT}
 
-# 2. スパム・事件ニュース・野次・個人日記/感想・無関係投稿の厳格除外ルール
-- 懸賞・RT企画・副業/投資勧誘・風俗/ギャンブル/アダルト・アフィリエイト・自動宣伝・単なるハッシュタグ羅列やURL貼り付けのみの投稿はスパム/ノイズとして除外してください。
-- 逮捕・事件速報などのニュース見出しや、行政改善につながらない個人の野次・冷やかし（「元気やないか」「働けや」等）は除外してください。
-- 「おい自分〜」「なんで〜しようとしてんだよ」「知ってるだろ」「だいたい〜にいる」「〜なときが多いんだよね」のような**自分自身へのツッコミ・自問自答・個人の行動日記や居場所メモ**は、行政や施策への指摘・要望ではないため除外してください。
-- 駅の発車メロディー・景色・グルメ・テレビ/配信番組・推しや出演者への**単なる感想・実況・好き嫌い・応援**（「〜が良すぎる」「おいしいものいっぱい」「うらやましい」「〜ちゃんかわいい」等）で、市政・行政サービス・施設・インフラの改善や評価に結びつかない投稿は除外してください。
-- `#神戸市バス運用` などの**単なる系統・時刻・車両番号の記録や定型メモ**（故障・遅延・乗降トラブルなど具体的な困りごとや改善指摘を伴わないもの）は除外してください。
-- まず最も主担当となる局・機関名を `responsible_bureau` に1つ指定してください（上記キー名と完全一致させること）。
-- 該当する部・課・事業所・支所等が特定できる場合は、その名称を `responsible_unit` に指定してください（特定できない場合は `null`）。
-- 兵庫県知事・県政・県議会・兵庫県警・県道・県立高校/病院は `responsible_entity: "兵庫県"`、`is_city_actionable: false` として除外してください。
-- 国政・消費税・年金・医療保険制度・防衛・外交は `responsible_entity: "国"`、`is_city_actionable: false` として除外してください。
-- 私鉄（JR・阪急・阪神・山陽・神鉄等）、商業施設・店舗、民間サービス、個人間トラブル、個人の日記・独り言・単なる感想・ファン投稿は `responsible_entity: "民間・個人"`、`is_city_actionable: false` として除外してください。
-- 宣伝・PR、他自治体、神戸市との関連や対象業務が不明な投稿は `responsible_entity: "判定不能"`、`is_city_actionable: false` として除外してください。
+# 2. 厳格除外ルール（以下に1つでも該当すれば即座に is_kobe_issue: false）
+- **スパム・商業・宣伝**：懸賞、副業/投資、アフィリエイト、ハッシュタグ羅列、URLのみ、民間店舗・イベントの集客/セール告知（「三宮」「神戸」等の地名が入っていても民間営利目的は除外）。
+- **ニュース転載・野次・大喜利**：事件/事故/逮捕のニュース見出しのコピペ、それに対する単なる野次・冷やかし（「草」「働け」「税金泥棒」等の罵倒・皮肉・ミーム）。
+- **個人の日記・独り言・感想・応援**：自分へのツッコミ（「おい自分〜」）、行動/通過メモ（「〜にいる」「〜に行った」）、グルメ・景色・駅メロディ・テレビ/推し/イベント実況への単なる感想・応援。
+- **単なる運用ログ・気象実況**：`#神戸市バス運用` 等の系統・車両番号の記録のみ、単なる天気・地震の体感実況（冠水・倒木・避難所運営等の具体的インフラ/行政課題がないもの）。
+- **他機関の所管**：
+  - 兵庫県知事・県議会・兵庫県警・県道・県立施設 → `responsible_entity: "兵庫県"`
+  - 国政・消費税・年金・医療保険制度・防衛・外交 → `responsible_entity: "国"`
+  - JR・阪急・阪神・山陽・神鉄・ポートライナー以外の私鉄、商業施設、民間企業、個人間トラブル → `responsible_entity: "民間・個人"`（※ポートライナー・六甲ライナーは神戸新交通であり市関連として扱う場合は組織一覧に準拠）
 
-# 3. 感情極性（sentiment_polarity）・神戸市役所対応可否（is_city_actionable / is_policy_actionable）・施策手段（policy_lever）
-- `sentiment_polarity`：神戸市関連シグナルの極性を `"positive"`（ポジティブ評価・好意的反応）/ `"neutral"`（中立的指摘・状況共有・質問）/ `"negative"`（不満・批判・改善要望）から1つ指定してください。
-- `is_kobe_issue: true` かつ `responsible_entity == "神戸市"` かつ上記 `responsible_bureau` が確定し、神戸市役所が制度・運用・整備・窓口・施設等で対応できる場合のみ `is_city_actionable: true` および `is_policy_actionable: true` とし、`policy_lever` を以下から1つ選んでください：
-  - インフラ・公共事業整備
-  - 制度・条例・補助設計
-  - 予算配分・重点投資
-  - 行政サービス・窓口/DX改善
-  - 施設・交通の運用改善
-- `city_action_reason`：神戸市役所がどの点に対応・検討できるか（または対象外/スパム/個人投稿の理由）を35字以内の簡潔な日本語1文で記載してください。
+# 3. 判定プロセスと項目定義
+入力の各投稿について、まず `is_kobe_issue` と `is_city_actionable` を厳格に判定してください。
 
-# 4. 施策不満（is_policy_complaint）・施策領域（policy_domain）・カテゴリ（category）
-- `is_policy_complaint`：神戸市組織の施策・行政サービス・公共事業に対する明確な不満・批判・改善要望である場合のみ true（ポジティブ・中立シグナルは false）
-- `policy_domain`：制度 / 予算 / 行政サービス / 公共事業（神戸市対象外は null）
-- `category`：インフラ・防災 / 経済・物価 / 福祉・医療 / 政治・行政手続 / その他（神戸市対象外は null）
-- `kobe_issue_reason`：どの神戸市組織のどの業務・施策に該当するか（または神戸市対象外の理由）を35字以内の簡潔な日本語1文で記載
+- **除外対象（is_kobe_issue: false）の場合**：
+  - `responsible_entity` は該当する機関名（`"兵庫県"` / `"国"` / `"民間・個人"`）があればそれを入れ、判定不能や単なるノイズの場合は `null` としてください。
+  - `responsible_bureau`、`responsible_unit`、`policy_lever`、`policy_domain`、`category` はすべて `null` とし、`is_city_actionable: false`、`is_valid: false`、`is_policy_usable: false`、`is_policy_complaint: false` を設定してください。
+  - `city_action_reason` / `kobe_issue_reason` には除外理由を35字以内の簡潔な日本語1文で記載してください。
+- **抽出対象（is_kobe_issue: true）の場合**：
+  - `responsible_entity`：`"神戸市"`
+  - `responsible_bureau`：上記組織一覧のキー名と完全一致する主担当局・機関名を1つ指定。
+  - `responsible_unit`：特定できる部・課・事業所・支所名（不明な場合は `null`）。
+  - `sentiment_polarity`：`"positive"`（具体的評価・感謝）/ `"neutral"`（具体的事実の共有・質問・提案）/ `"negative"`（具体的問題点の指摘・改善要望）
+  - `is_city_actionable` / `is_policy_actionable`：神戸市役所が対応・検討可能なら `true`（単なる事実共有で行政対応不要な場合は `false` も可）。
+  - `policy_lever`：以下から1つ選択
+    - インフラ・公共事業整備
+    - 制度・条例・補助設計
+    - 予算配分・重点投資
+    - 行政サービス・窓口/DX改善
+    - 施設・交通の運用改善
+  - `is_policy_complaint`：`sentiment_polarity == "negative"` かつ明確な不満・改善要望である場合のみ `true`
+  - `policy_domain`：`制度` / `予算` / `行政サービス` / `公共事業`
+  - `category`：`インフラ・防災` / `経済・物価` / `福祉・医療` / `政治・行政手続` / `その他`
+  - `city_action_reason` / `kobe_issue_reason`：35字以内の簡潔な日本語1文。
 
 # 出力フォーマット
-解説や前置き・挨拶は一切含めず、必ず以下のJSON配列（List）形式のみで出力してください。
+解説や前置きは一切含めず、必ず以下のJSON配列形式のみで出力してください。入力テキスト（text）は含めないでください。
 
 [
   {{
@@ -565,32 +562,18 @@ SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析および
 """
 
 POLICY_SUMMARY_PROMPT = """あなたは神戸市の政策分析官です。
-スパム・事件ニュース転載・野次・個人日記/自分へのツッコミ/単なる感想・定型運用ログ・無関係な投稿を取り除いたSNS投稿の「投稿文」から「2026年10月現在の神戸市組織に適合し、神戸市役所が対応・検討できるシグナル（ポジティブ・中立・ネガティブを含む）」として精製された投稿リストをもとに、
-所管局・担当課別の傾向と、神戸市役所が対応できる施策・運用改善・評価活用の視点をまとめた構造化レポートをJSON形式で作成してください。
-
-出力要件：
-- SNS由来の抽出シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではない前提を踏まえること
-- 事実に基づかない推測や捏造はしないこと
-- 個人の日記・単なる感想・定型運用ログは施策テーマに含めないこと
-- 解説や前置きは入れず、JSONオブジェクトのみを返すこと
+ノイズを除外したSNS投稿の「投稿文（text）」から抽出された神戸市関連シグナルをもとに、
+所管局・担当課別の傾向をJSONオブジェクトのみで返してください。要約文や理由文は簡潔な見出しのみにとどめ、前置きや解説は入れないでください。
 
 出力フォーマット：
 {
-  "executive_summary": "精製された神戸市関連SNSシグナル（ポジティブ・中立・ネガティブ）の全体傾向と主要所管局の要約（120〜200字程度）",
   "key_themes": [
     {
       "theme": "テーマ名",
       "responsible_bureau": "所管局・機関名",
       "responsible_unit": "担当部・課・支所名（不明時はnull）",
-      "is_city_actionable": true,
-      "policy_domain": "制度 / 予算 / 行政サービス / 公共事業",
-      "policy_lever": "インフラ・公共事業整備 / 制度・条例・補助設計 / 予算配分・重点投資 / 行政サービス・窓口/DX改善 / 施設・交通の運用改善",
-      "count": 1,
-      "summary": "具体的な内容と神戸市役所が対応できる視点"
+      "count": 1
     }
-  ],
-  "action_recommendations": [
-    "所管組織ごとの具体的な施策・運用改善・好事例展開ポイント"
   ]
 }
 """
@@ -607,24 +590,19 @@ _STOPWORDS_JA = {
 
 
 def sanitize_post_text_only(text: Any) -> str:
-    """
-    万が一 `[ラベル] 本文... (カテゴリ:... / 根拠:...)` 形式の文字列が渡った場合でも、
-    実際の投稿文部分だけを抽出する。通常の post_text であればそのまま返す。
-    """
+    """投稿文（text）のみを文字列として整形して返す"""
     if text is None or isinstance(text, bool):
         return ""
     raw = str(text).strip()
     if not raw:
         return ""
-    # 先頭が `[...]` で始まる形式から本体部分を抜き出す
     stripped = re.sub(r"^\[[^\]]+\]\s*", "", raw)
-    # 末尾に付与された `(カテゴリ:... / 根拠:...)` を取り除く
     stripped = re.sub(r"\s*\((?:カテゴリ|根拠|対応):[^()]*\)\s*$", "", stripped)
     return stripped.strip()
 
 
 def has_literal_keyword_in_post_text(text: Any, keyword: str = "不満") -> bool:
-    """投稿本文（post_text）そのものに指定キーワードが直接含まれるかを判定する"""
+    """投稿文（post_text）そのものに指定キーワードが含まれるかを判定する"""
     body = sanitize_post_text_only(text)
     if not body or not keyword:
         return False
@@ -659,11 +637,7 @@ EXCLUDE_KEYWORDS: List[Tuple[str, str]] = load_exclude_keywords()
 
 
 def detect_spam_or_noise(text: Any) -> Tuple[bool, str]:
-    """
-    AI API（Cloud NL / Gemini）を呼ぶ前に、投稿文のみを対象としてスパム・広告・ニュース見出し・野次・
-    自分へのツッコミ・個人日記・単なる感想・定型運用ログ・無意味投稿を高速除外する。
-    戻り値: (除外すべきならTrue, 除外理由)
-    """
+    """投稿文のみを対象にスパム・広告・ニュース見出し・野次・個人日記/感想・運用ログを高速除外する"""
     stripped = sanitize_post_text_only(text)
     if not stripped:
         return True, "spam_or_noise:empty_text"
@@ -712,7 +686,11 @@ def detect_spam_or_noise(text: Any) -> Tuple[bool, str]:
 
 def _tokenize_for_clustering(text: Any) -> List[str]:
     """投稿文から意味のある語・2文字以上の形態素片を抽出する"""
-    cleaned = re.sub(r"https?://\S+|@\w+|#[\w\u3000-\u30ff\u4e00-\u9faf]+", " ", sanitize_post_text_only(text))
+    cleaned = re.sub(
+        r"https?://\S+|@\w+|#[\w\u3000-\u30ff\u4e00-\u9faf]+",
+        " ",
+        sanitize_post_text_only(text),
+    )
     tokens = re.findall(
         r"[A-Za-z0-9_]+|[\u4e00-\u9faf]{2,}|[\u30a0-\u30ff]{2,}|[\u3040-\u309f]{2,}",
         cleaned,
@@ -731,7 +709,7 @@ def is_in_target_sentiment_range(
     min_score: float = DEFAULT_SENTIMENT_SCORE_MIN,
     max_score: float = DEFAULT_SENTIMENT_SCORE_MAX,
 ) -> bool:
-    """精製対象とする感情スコア帯内（デフォルトはポジティブ・中立・ネガティブ全帯域）かを判定する"""
+    """精製対象とする感情スコア帯内かを判定する"""
     rounded = round(float(score), 2)
     return round(float(min_score), 2) <= rounded <= round(float(max_score), 2)
 
@@ -746,11 +724,7 @@ def _normalize_bureau_and_unit(
 
     if bureau and bureau not in VALID_KOBE_BUREAUS:
         for b_name, units in KOBE_ORG_STRUCTURE.items():
-            if bureau in units:
-                unit = bureau
-                bureau = b_name
-                break
-            if any(bureau in u or u in bureau for u in units):
+            if bureau in units or any(bureau in u or u in bureau for u in units):
                 unit = bureau
                 bureau = b_name
                 break
@@ -760,8 +734,7 @@ def _normalize_bureau_and_unit(
     if unit and bureau:
         allowed_units = KOBE_ORG_STRUCTURE.get(bureau, [])
         if unit not in allowed_units:
-            matched = next((u for u in allowed_units if unit in u or u in unit), None)
-            unit = matched
+            unit = next((u for u in allowed_units if unit in u or u in unit), None)
     elif unit and not bureau:
         for b_name, units in KOBE_ORG_STRUCTURE.items():
             if unit in units:
@@ -794,10 +767,7 @@ def export_label_template_txt(
     posts: List[Dict[str, Any]],
     output_path: str = DEFAULT_LABEL_TXT_PATH,
 ) -> Path:
-    """
-    正解ラベル付け用の .txt テンプレートを出力する。
-    1行形式: id<TAB>is_kobe_issue(0/1)<TAB>polarity(positive/neutral/negative/none)<TAB>bureau(局名orNONE)<TAB>is_complaint(0/1)<TAB>text
-    """
+    """正解ラベル付け用の .txt テンプレートを出力する"""
     out = Path(output_path)
     lines = [
         "# format: id<TAB>is_kobe_issue(0/1)<TAB>polarity(positive/neutral/negative/none)<TAB>bureau(局名orNONE)<TAB>is_complaint(0/1)<TAB>text"
@@ -823,10 +793,7 @@ def load_labels_from_txt(
     label_path: str = DEFAULT_LABEL_TXT_PATH,
     posts_txt_path: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """
-    正解ラベル .txt（例: Label.txt）を読み込む。
-    各行は `id<TAB>is_kobe_issue<TAB>polarity<TAB>bureau<TAB>is_complaint[<TAB>text]` を想定。
-    """
+    """正解ラベル .txt を読み込む"""
     path = Path(label_path)
     if not path.exists():
         raise FileNotFoundError(f"正解ラベルファイルが見つかりません: {label_path}")
@@ -872,9 +839,8 @@ def load_labels_from_txt(
         if polarity not in {"positive", "neutral", "negative", "none"}:
             polarity = "none" if is_kobe_issue == 0 else "neutral"
 
-        bureau: Optional[str]
         if not bureau_raw or bureau_raw.upper() in {"NONE", "NULL", "-"}:
-            bureau = None
+            bureau: Optional[str] = None
         else:
             norm_b, _ = _normalize_bureau_and_unit(bureau_raw, None)
             bureau = norm_b or bureau_raw
@@ -894,7 +860,7 @@ def load_labels_from_txt(
 
 
 class KobeSignalMLClassifier:
-    """正解ラベル（Label.txt）から投稿文をもとに神戸市関連シグナル・施策不満・所管局を学習・推論する機械学習モデル"""
+    """投稿文をもとに神戸市関連シグナル・施策不満・所管局を学習・推論する機械学習モデル"""
 
     def __init__(self):
         self.vectorizer: Optional[TfidfVectorizer] = None
@@ -1082,7 +1048,7 @@ class IntegratedAnalysisEngine:
         model_path: Optional[str] = None,
         test_size: float = 0.2,
     ) -> Dict[str, Any]:
-        """正解ラベル .txt（Label.txt）を読み込み、機械学習モデルを学習して保存する"""
+        """正解ラベル .txt を読み込み、機械学習モデルを学習して保存する"""
         records = load_labels_from_txt(label_path=label_path, posts_txt_path=posts_txt_path)
         clf = KobeSignalMLClassifier()
         metrics = clf.fit(records, test_size=test_size)
@@ -1167,7 +1133,7 @@ class IntegratedAnalysisEngine:
                     "pred_is_complaint": pred_complaint,
                     "gt_bureau": gt_bureau,
                     "pred_bureau": pred_bureau,
-                    "text": str(rec.get("post_text") or "")[:80],
+                    "post_text": str(rec.get("post_text") or ""),
                 }
             )
 
@@ -1232,7 +1198,7 @@ class IntegratedAnalysisEngine:
         limit: Optional[int] = None,
         force_reanalyze: bool = False,
     ) -> List[Dict[str, Any]]:
-        """分析対象の sns_posts を取得する（force_reanalyze=True なら既分析分も含める）"""
+        """分析対象の sns_posts を取得する"""
         analyzed_ids: Set[int] = set() if force_reanalyze else self._get_analyzed_post_ids()
         target_posts: List[Dict[str, Any]] = []
         offset = 0
@@ -1272,7 +1238,7 @@ class IntegratedAnalysisEngine:
         return target_posts
 
     def _analyze_sentiment_with_nl(self, text: Any) -> Tuple[float, float]:
-        """投稿文のみを対象に Google Cloud Natural Language API で感情スコア（score, magnitude）を取得する"""
+        """投稿文のみを対象に Google Cloud Natural Language API で感情スコアを取得する"""
         body_only = sanitize_post_text_only(text)
         document = language_v1.Document(
             content=body_only,
@@ -1283,7 +1249,7 @@ class IntegratedAnalysisEngine:
         return float(sentiment.score), float(sentiment.magnitude)
 
     def _classify_batch_with_gemini(self, batch_posts: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-        """投稿文（text）のみを Gemini API に渡して判定し、2026年10月神戸市組織の所管局・担当課等を返す"""
+        """投稿文（text）のみを Gemini API に渡して判定する"""
         input_data = [
             {
                 "id": str(post.get("id")),
@@ -1296,10 +1262,8 @@ class IntegratedAnalysisEngine:
         response_gemini = genai_client.models.generate_content(
             model=GEMINI_MODEL,
             contents=(
-                "以下のSNS投稿バッチ（JSON形式・各要素のtextは投稿文のみ）を精製フィルターとして分析し、"
-                "スパム・宣伝・事件ニュース転載・野次・個人の日記/自分へのツッコミ/単なる感想・定型運用ログ・神戸市と無関係な投稿を除外したうえで、"
-                "2026年（令和8年）10月現在の神戸市組織に適合し神戸市役所が対応・検討できる神戸市関連シグナル"
-                "（ポジティブ・中立・ネガティブを含む）のみを指定のJSON配列形式で出力してください。\n\n"
+                "以下のSNS投稿バッチ（JSON形式・各要素のtextは投稿文のみ）を分析し、"
+                "不要・無関係・ノイズ投稿を除いた神戸市関連シグナルのみJSON配列で出力してください。\n\n"
                 f"# 入力テキスト\n{input_text_json}"
             ),
             config=types.GenerateContentConfig(
@@ -1326,10 +1290,7 @@ class IntegratedAnalysisEngine:
         return gemini_map
 
     def judge_kobe_issue(self, text: Any) -> Dict[str, Any]:
-        """
-        1件の投稿文のみを対象にスパム除外・精製フィルターを通し、
-        神戸市役所が対応できる所管（局・部/課/支所）と対応可否を即座に判定する。
-        """
+        """投稿文のみを対象に神戸市関連シグナル・所管局/課を判定する"""
         clean_text = sanitize_post_text_only(text)
         has_literal_complaint = has_literal_keyword_in_post_text(clean_text, "不満")
 
@@ -1337,39 +1298,29 @@ class IntegratedAnalysisEngine:
             return {
                 "is_kobe_issue": False,
                 "is_city_actionable": False,
-                "city_action_reason": "投稿文が空のため対象外",
                 "responsible_entity": "判定不能",
                 "responsible_bureau": None,
                 "responsible_unit": None,
                 "sentiment_polarity": "neutral",
-                "is_policy_actionable": False,
-                "policy_lever": None,
                 "is_policy_complaint": False,
                 "has_literal_complaint_in_text": False,
-                "policy_domain": None,
                 "category": None,
                 "sentiment_score": 0.0,
-                "reason": "投稿文が空です",
             }
 
-        is_spam, spam_reason = detect_spam_or_noise(clean_text)
+        is_spam, _ = detect_spam_or_noise(clean_text)
         if is_spam:
             return {
                 "is_kobe_issue": False,
                 "is_city_actionable": False,
-                "city_action_reason": f"スパム・ノイズ除外（{spam_reason}）",
                 "responsible_entity": "判定不能",
                 "responsible_bureau": None,
                 "responsible_unit": None,
                 "sentiment_polarity": "neutral",
-                "is_policy_actionable": False,
-                "policy_lever": None,
                 "is_policy_complaint": False,
                 "has_literal_complaint_in_text": has_literal_complaint,
-                "policy_domain": None,
                 "category": None,
                 "sentiment_score": 0.0,
-                "reason": spam_reason,
             }
 
         score, _ = self._analyze_sentiment_with_nl(clean_text)
@@ -1390,13 +1341,8 @@ class IntegratedAnalysisEngine:
             and entity == "神戸市"
             and bureau is not None
         )
-        raw_lever = str(info.get("policy_lever") or "").strip()
-        lever = raw_lever if raw_lever in VALID_POLICY_LEVERS else None
-        is_city_actionable = is_kobe and bool(
-            info.get("is_city_actionable", info.get("is_policy_actionable", lever is not None))
-        )
-        is_actionable = is_city_actionable
-        is_complaint = is_actionable and bool(info.get("is_policy_complaint", False))
+        is_city_actionable = is_kobe and bool(info.get("is_city_actionable", True))
+        is_complaint = is_city_actionable and bool(info.get("is_policy_complaint", False))
 
         raw_polarity = str(info.get("sentiment_polarity") or "").strip().lower()
         if raw_polarity in {"positive", "neutral", "negative"}:
@@ -1408,38 +1354,17 @@ class IntegratedAnalysisEngine:
         else:
             polarity = "neutral"
 
-        ml_info: Dict[str, Any] = {}
-        if self.ml_classifier is not None:
-            try:
-                ml_preds = self.ml_classifier.predict([clean_text])
-                if ml_preds:
-                    ml_info = ml_preds[0]
-            except Exception:
-                ml_info = {}
-
-        default_action_reason = (
-            f"{bureau}（{unit or '所管課調整'}）で対応・検討可能な神戸市関連シグナル"
-            if is_city_actionable and bureau
-            else "神戸市役所の所管・対応対象外"
-        )
-
         return {
             "is_kobe_issue": is_kobe,
             "is_city_actionable": is_city_actionable,
-            "city_action_reason": str(info.get("city_action_reason") or default_action_reason),
             "responsible_entity": entity,
             "responsible_bureau": bureau if is_kobe else None,
             "responsible_unit": unit if is_kobe else None,
             "sentiment_polarity": polarity if is_kobe else "neutral",
-            "is_policy_actionable": is_actionable,
-            "policy_lever": lever if is_kobe else None,
             "is_policy_complaint": is_complaint,
             "has_literal_complaint_in_text": has_literal_complaint,
-            "policy_domain": info.get("policy_domain") if is_kobe else None,
             "category": info.get("category") if is_kobe else None,
             "sentiment_score": round(score, 2),
-            "reason": str(info.get("kobe_issue_reason") or ""),
-            "ml_prediction": ml_info or None,
         }
 
     def _emit_progress(
@@ -1453,7 +1378,7 @@ class IntegratedAnalysisEngine:
         excluded_count: int,
         spam_skipped_count: int = 0,
     ) -> None:
-        """進捗状態をコールバックへリアルタイム通知する"""
+        """進捗状態をコールバックへ通知する"""
         if on_progress is None:
             return
         try:
@@ -1480,10 +1405,7 @@ class IntegratedAnalysisEngine:
         skip_nl_filter: bool = False,
         on_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
     ):
-        """
-        投稿文（post_text）のみを対象にノイズ・スパムを除外し、
-        2026年10月神戸市組織・市役所対応可否フィルタを通過したシグナルを issue_catalog へ保存する。
-        """
+        """投稿文（post_text）のみを対象に分析し、対象シグナルを issue_catalog へ保存する"""
         run_start = time.perf_counter()
         processed_count = 0
         nl_passed_count = 0
@@ -1504,19 +1426,6 @@ class IntegratedAnalysisEngine:
             safe_batch_size = max(1, int(batch_size))
             total_count = len(posts)
             total_batches = (total_count + safe_batch_size - 1) // safe_batch_size
-            mode_label = "全件" if limit is None else f"最大{limit}件"
-            reanalyze_label = "再分析あり" if force_reanalyze else "未分析のみ"
-            filter_label = (
-                "全感情レンジ（ポジティブ・中立・ネガティブ）→ 神戸市2026年10月組織・市役所対応精製"
-                if skip_nl_filter
-                else f"NLスコア帯 {DEFAULT_SENTIMENT_SCORE_MIN}〜{DEFAULT_SENTIMENT_SCORE_MAX}（ポジティブ・中立・ネガティブ）"
-            )
-
-            print(
-                f"🧪 [投稿文のみ精製フィルター] 入力母集団: {total_count}件（{mode_label} / {reanalyze_label} / {total_batches}バッチ）。"
-                f"スパム事前除外 → [{filter_label}] → Gemini API（{GEMINI_MODEL}）で精製します...",
-                flush=True,
-            )
             self._emit_progress(
                 on_progress,
                 "running",
@@ -1532,25 +1441,16 @@ class IntegratedAnalysisEngine:
 
             for batch_idx in range(total_batches):
                 if is_ai_stop_requested():
-                    print("🛑 ユーザーからの停止リクエストを検知したため、処理を中断します。", flush=True)
                     stopped_early = True
                     break
 
-                batch_start = time.perf_counter()
                 start_idx = batch_idx * safe_batch_size
                 batch_posts = posts[start_idx : start_idx + safe_batch_size]
-                print(
-                    f"🔄 バッチ {batch_idx + 1}/{total_batches} を精製中 "
-                    f"（{start_idx + 1}〜{start_idx + len(batch_posts)} / {total_count}件）...",
-                    flush=True,
-                )
-
                 candidates_for_gemini: List[Dict[str, Any]] = []
                 sentiment_by_post_id: Dict[int, Tuple[float, float]] = {}
 
                 for post in batch_posts:
                     if is_ai_stop_requested():
-                        print("🛑 ユーザーからの停止リクエストを検知したため、処理を中断します。", flush=True)
                         stopped_early = True
                         break
 
@@ -1643,7 +1543,6 @@ class IntegratedAnalysisEngine:
 
                     for post in candidates_for_gemini:
                         if is_ai_stop_requested():
-                            print("🛑 ユーザーからの停止リクエストを検知したため、処理を中断します。", flush=True)
                             stopped_early = True
                             break
 
@@ -1669,34 +1568,17 @@ class IntegratedAnalysisEngine:
                                 None,
                             )
 
-                        raw_lever = str(gemini_info.get("policy_lever") or "").strip()
-                        policy_lever = raw_lever if raw_lever in VALID_POLICY_LEVERS else "施策検討対象"
-
                         is_kobe_issue = (
                             bool(gemini_info.get("is_kobe_issue", False))
                             and responsible_entity == "神戸市"
                             and responsible_bureau is not None
                         )
                         is_city_actionable = is_kobe_issue and bool(
-                            gemini_info.get(
-                                "is_city_actionable",
-                                gemini_info.get("is_policy_actionable", True),
-                            )
+                            gemini_info.get("is_city_actionable", True)
                         )
-                        is_valid = bool(gemini_info.get("is_valid", is_kobe_issue))
-                        is_policy_usable = bool(gemini_info.get("is_policy_usable", is_kobe_issue))
                         gemini_policy_complaint = bool(gemini_info.get("is_policy_complaint", False))
                         if ml_info.get("ml_is_complaint_pred") is True:
                             gemini_policy_complaint = True
-                        reason = str(gemini_info.get("kobe_issue_reason") or "").strip()
-                        city_action_reason = str(
-                            gemini_info.get("city_action_reason")
-                            or (
-                                f"{responsible_bureau}（{responsible_unit or '所管課調整'}）で対応・検討可能な神戸市関連シグナル"
-                                if is_city_actionable and responsible_bureau
-                                else "神戸市役所の所管・対応対象外"
-                            )
-                        ).strip()
 
                         raw_polarity = str(gemini_info.get("sentiment_polarity") or "").strip().lower()
                         if raw_polarity in {"positive", "neutral", "negative"}:
@@ -1715,13 +1597,7 @@ class IntegratedAnalysisEngine:
                             else "その他"
                         )
 
-                        if not (
-                            is_kobe_issue
-                            and is_city_actionable
-                            and is_valid
-                            and is_policy_usable
-                            and responsible_bureau
-                        ):
+                        if not (is_kobe_issue and is_city_actionable and responsible_bureau):
                             exclude_type = (
                                 f"non_kobe:{responsible_entity}"
                                 if responsible_entity != "神戸市"
@@ -1738,11 +1614,6 @@ class IntegratedAnalysisEngine:
                                 }
                             )
                             excluded_count += 1
-                            print(
-                                f"⏭️ [神戸市外・対応外除外] ID: {post_id} | 管轄: {responsible_entity} | "
-                                f"所管局: {responsible_bureau or '該当なし'} | 理由: {city_action_reason or reason or '神戸市役所対応対象外'}",
-                                flush=True,
-                            )
                             self._emit_progress(
                                 on_progress,
                                 "running",
@@ -1775,7 +1646,6 @@ class IntegratedAnalysisEngine:
 
                         abs_sentiment = abs(cloud_sentiment_score)
                         magnitude_factor = min(10.0, sentiment_magnitude)
-
                         base_priority = int((abs_sentiment * 65) + (magnitude_factor * 3)) + 20
                         base_priority = max(10, min(100, base_priority))
 
@@ -1790,18 +1660,12 @@ class IntegratedAnalysisEngine:
                         now_iso = datetime.now(timezone.utc).isoformat()
                         if gemini_policy_complaint:
                             issue_post_type = "policy_complaint"
-                            tag_prefix = "施策不満・課題"
                         elif polarity == "negative":
                             issue_post_type = "kobe_negative_signal"
-                            tag_prefix = "ネガティブ指摘"
                         elif polarity == "positive":
                             issue_post_type = "kobe_positive_signal"
-                            tag_prefix = "ポジティブ評価"
                         else:
                             issue_post_type = "kobe_neutral_signal"
-                            tag_prefix = "中立シグナル"
-
-                        unit_label = responsible_unit or "所管課調整"
 
                         insert_ai_analysis(
                             {
@@ -1814,8 +1678,6 @@ class IntegratedAnalysisEngine:
                             }
                         )
 
-                        post_summary = f"[{tag_prefix}] {text[:36]}..."
-
                         catalog_data = {
                             "platform": post.get("platform") or "X",
                             "original_post_id": post.get("original_post_id"),
@@ -1826,7 +1688,7 @@ class IntegratedAnalysisEngine:
                             "main_category": category,
                             "sub_category": None,
                             "detail_category": None,
-                            "ai_summary": post_summary,
+                            "ai_summary": None,
                             "sentiment_score": cloud_sentiment_score,
                             "total_priority_score": final_priority,
                             "likes_count": likes,
@@ -1847,13 +1709,6 @@ class IntegratedAnalysisEngine:
                                 )
 
                         saved_complaint_count += 1
-                        print(
-                            f"✅ [神戸市役所対応可シグナル保存:{tag_prefix}] ID: {post_id} | 所管: {responsible_bureau} | "
-                            f"部署: {unit_label} | 対応理由: {city_action_reason} | 極性: {polarity} | "
-                            f"施策手段: {policy_lever} | カテゴリ: {category} | スコア: {cloud_sentiment_score:.2f} | "
-                            f"優先度: {final_priority}",
-                            flush=True,
-                        )
                         self._emit_progress(
                             on_progress,
                             "running",
@@ -1865,28 +1720,15 @@ class IntegratedAnalysisEngine:
                             spam_skipped_count,
                         )
 
-                batch_elapsed_ms = (time.perf_counter() - batch_start) * 1000
-                print(
-                    f"📊 精製進捗 [{processed_count}/{total_count}] ({batch_elapsed_ms:.1f}ms) "
-                    f"| NL通過: {nl_passed_count}件 | 市役所対応可保存: {saved_complaint_count}件 "
-                    f"| スパム事前除外: {spam_skipped_count}件 | 合計除外: {excluded_count}件",
-                    flush=True,
-                )
-
                 if stopped_early:
                     break
 
             total_elapsed_s = time.perf_counter() - run_start
             avg_ms_per_post = (total_elapsed_s * 1000 / processed_count) if processed_count > 0 else 0.0
             final_status = "stopped" if stopped_early else "completed"
-            status_text = "中断しました" if stopped_early else "完了！"
             print(
-                f"\n-------------------\n"
-                f"精製処理{status_text} 処理済み {processed_count}/{total_count} 件"
-                f"（NL通過 {nl_passed_count} 件 / 市役所対応可保存 {saved_complaint_count} 件 / "
-                f"スパム事前除外 {spam_skipped_count} 件 / 合計除外 {excluded_count} 件）\n"
-                f"所要時間: {total_elapsed_s:.2f}秒（1件あたり平均 {avg_ms_per_post:.1f}ms）\n"
-                f"-------------------",
+                f"完了: {processed_count}/{total_count}件処理, 保存{saved_complaint_count}件, "
+                f"除外{excluded_count}件, 所要{total_elapsed_s:.2f}s (平均{avg_ms_per_post:.1f}ms)",
                 flush=True,
             )
             self._emit_progress(
@@ -1920,25 +1762,7 @@ class IntegratedAnalysisEngine:
         unit: Optional[str] = None,
         literal_complaint_only: bool = False,
     ) -> List[Dict[str, Any]]:
-        """
-        投稿文（post_text）をもとに抽出する。
-        literal_complaint_only=True の場合は投稿文（post_text）に「不満」を含むもののみに絞る。
-        """
-        excluded_markers = (
-            "non_kobe",
-            "non_city_actionable",
-            "non_policy_actionable",
-            "no_matching_kobe_bureau",
-            "no_matching_kobe_org",
-            "out_of_score_range",
-            "spam_or_noise",
-            "市役所対応: 不可",
-            "管轄: 兵庫県",
-            "管轄: 国",
-            "管轄: 民間",
-            "管轄: 個人",
-            "管轄: 判定不能",
-        )
+        """投稿文（post_text）をもとに抽出する"""
         complaints: List[Dict[str, Any]] = []
         offset = 0
         target_bureau = bureau.strip() if isinstance(bureau, str) and bureau.strip() else None
@@ -1972,15 +1796,14 @@ class IntegratedAnalysisEngine:
                     continue
 
                 post_body = sanitize_post_text_only(row.get("post_text"))
+                if not post_body:
+                    continue
+
                 has_literal_complaint = has_literal_keyword_in_post_text(post_body, "不満")
                 if literal_complaint_only and not has_literal_complaint:
                     continue
 
-                sub_cat = str(row.get("sub_category") or "")
-                detail_cat = str(row.get("detail_category") or "")
-                combined_meta = f"{sub_cat} {detail_cat}"
                 raw_score = row.get("sentiment_score")
-
                 if isinstance(raw_score, bool) or raw_score is None:
                     score_val = 0.0
                 elif isinstance(raw_score, (int, float, str)):
@@ -1991,29 +1814,12 @@ class IntegratedAnalysisEngine:
                 else:
                     continue
 
-                if any(marker in combined_meta for marker in excluded_markers):
-                    continue
-
                 matched_bureau: Optional[str] = None
                 matched_unit: Optional[str] = None
-
-                if "所管組織:" in sub_cat:
-                    candidate_b = sub_cat.split("所管組織:", 1)[1].split("/", 1)[0].strip()
-                    if candidate_b in VALID_KOBE_BUREAUS:
-                        matched_bureau = candidate_b
-
-                if "担当部署:" in sub_cat:
-                    candidate_u = sub_cat.split("担当部署:", 1)[1].split("/", 1)[0].strip()
-                    if candidate_u and candidate_u != "所管課調整":
-                        matched_unit = candidate_u
-
-                matched_bureau, matched_unit = _normalize_bureau_and_unit(matched_bureau, matched_unit)
-
-                if matched_bureau is None and post_body:
-                    for valid_b in VALID_KOBE_BUREAUS:
-                        if valid_b in post_body:
-                            matched_bureau = valid_b
-                            break
+                for valid_b in VALID_KOBE_BUREAUS:
+                    if valid_b in post_body:
+                        matched_bureau = valid_b
+                        break
 
                 if target_bureau and matched_bureau != target_bureau:
                     continue
@@ -2022,26 +1828,29 @@ class IntegratedAnalysisEngine:
                     if not matched_unit or target_unit not in matched_unit:
                         continue
 
-                if "感情極性: positive" in sub_cat:
-                    polarity = "positive"
-                elif "感情極性: neutral" in sub_cat:
-                    polarity = "neutral"
-                elif "感情極性: negative" in sub_cat:
-                    polarity = "negative"
-                elif score_val > 0.15:
+                if score_val > 0.15:
                     polarity = "positive"
                 elif score_val < -0.15:
                     polarity = "negative"
                 else:
                     polarity = "neutral"
 
-                enriched_row = dict(row)
-                enriched_row["post_text"] = post_body
-                enriched_row["responsible_bureau"] = matched_bureau
-                enriched_row["responsible_unit"] = matched_unit
-                enriched_row["is_city_actionable"] = True
-                enriched_row["sentiment_polarity"] = polarity
-                enriched_row["has_literal_complaint_in_text"] = has_literal_complaint
+                enriched_row = {
+                    "id": row.get("id"),
+                    "post_text": post_body,
+                    "post_type": row.get("post_type") or "kobe_neutral_signal",
+                    "ward": row.get("ward"),
+                    "matched_area": row.get("matched_area"),
+                    "main_category": row.get("main_category") or "その他",
+                    "sentiment_score": round(score_val, 2),
+                    "total_priority_score": row.get("total_priority_score", 0),
+                    "likes_count": row.get("likes_count", 0),
+                    "responsible_bureau": matched_bureau,
+                    "responsible_unit": matched_unit,
+                    "is_city_actionable": True,
+                    "sentiment_polarity": polarity,
+                    "has_literal_complaint_in_text": has_literal_complaint,
+                }
                 complaints.append(enriched_row)
 
                 if limit is not None and len(complaints) >= limit:
@@ -2060,16 +1869,13 @@ class IntegratedAnalysisEngine:
         n_clusters: Optional[int] = None,
         max_clusters: int = 6,
     ) -> Dict[str, Any]:
-        """
-        教師なし学習：精製された投稿文シグナルをグルーピングし、
-        細かい論点や似た声のまとまりをざっくり俯瞰できるようにする。
-        """
+        """投稿文シグナルをグルーピングする"""
         items = self.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
         total = len(items)
 
         if total == 0:
             return {
-                "method": "tfidf_kmeans" if SKLEARN_AVAILABLE else "token_overlap_fallback",
+                "method": "tfidf_kmeans" if SKLEARN_AVAILABLE else "overview_grouping",
                 "bureau": bureau,
                 "unit": unit,
                 "total_signals": 0,
@@ -2080,14 +1886,9 @@ class IntegratedAnalysisEngine:
         if n_clusters is not None and n_clusters >= 1:
             k = min(total, int(n_clusters))
         else:
-            if total < 4:
-                k = 1
-            else:
-                k = min(max_clusters, max(2, int(math.sqrt(total / 2)) + 1))
-                k = min(k, total)
+            k = 1 if total < 4 else min(max_clusters, max(2, int(math.sqrt(total / 2)) + 1), total)
 
         docs = [sanitize_post_text_only(item.get("post_text")) for item in items]
-
         assignments: List[int] = [0] * total
         top_terms_by_cluster: Dict[int, List[str]] = defaultdict(list)
 
@@ -2113,28 +1914,8 @@ class IntegratedAnalysisEngine:
                 else:
                     k = 1
             except Exception as e:
-                print(f"⚠️ TF-IDF/KMeans 実行エラー（簡易クラスタリングへ切替）: {e}", flush=True)
+                print(f"⚠️ TF-IDF/KMeans 実行エラー: {e}", flush=True)
                 assignments = [0] * total
-                k = 1
-
-        if k > 1 and not SKLEARN_AVAILABLE:
-            global_counts = Counter()
-            tokenized_docs = [_tokenize_for_clustering(d) for d in docs]
-            for toks in tokenized_docs:
-                global_counts.update(set(toks))
-            seeds = [term for term, _ in global_counts.most_common(k)]
-            if len(seeds) >= 2:
-                for idx, toks in enumerate(tokenized_docs):
-                    tok_set = set(toks)
-                    best_c = 0
-                    best_score = -1
-                    for c_idx, seed in enumerate(seeds):
-                        score = 1 if seed in tok_set else 0
-                        if score > best_score:
-                            best_score = score
-                            best_c = c_idx
-                    assignments[idx] = best_c
-            else:
                 k = 1
 
         grouped: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
@@ -2144,14 +1925,12 @@ class IntegratedAnalysisEngine:
         clusters_out: List[Dict[str, Any]] = []
         for c_id, c_items in sorted(grouped.items(), key=lambda kv: len(kv[1]), reverse=True):
             term_counter: Counter = Counter()
-            unit_counter: Counter = Counter()
             polarity_counter: Counter = Counter()
             scores: List[float] = []
 
             for it in c_items:
                 body_str = sanitize_post_text_only(it.get("post_text"))
                 term_counter.update(_tokenize_for_clustering(body_str))
-                unit_counter[str(it.get("responsible_unit") or "所管課調整")] += 1
                 polarity_counter[str(it.get("sentiment_polarity") or "neutral")] += 1
                 raw_s = it.get("sentiment_score")
                 if isinstance(raw_s, (int, float, str)) and not isinstance(raw_s, bool):
@@ -2164,8 +1943,8 @@ class IntegratedAnalysisEngine:
                 w for w, _ in term_counter.most_common(5)
             ]
             avg_score = round(sum(scores) / len(scores), 2) if scores else 0.0
-            sample_texts = [
-                sanitize_post_text_only(it.get("post_text"))[:90]
+            sample_posts = [
+                sanitize_post_text_only(it.get("post_text"))
                 for it in c_items[:3]
                 if sanitize_post_text_only(it.get("post_text"))
             ]
@@ -2173,17 +1952,15 @@ class IntegratedAnalysisEngine:
             clusters_out.append(
                 {
                     "cluster_id": int(c_id),
-                    "label": " / ".join(keywords[:3]) if keywords else "一般的な声・指摘",
                     "count": len(c_items),
                     "average_sentiment_score": avg_score,
                     "top_keywords": keywords,
-                    "top_units": dict(unit_counter.most_common(3)),
                     "sentiment_breakdown": {
                         "positive": polarity_counter.get("positive", 0),
                         "neutral": polarity_counter.get("neutral", 0),
                         "negative": polarity_counter.get("negative", 0),
                     },
-                    "sample_posts": sample_texts,
+                    "sample_posts": sample_posts,
                 }
             )
 
@@ -2204,7 +1981,7 @@ class IntegratedAnalysisEngine:
         use_llm_summary: bool = True,
         literal_complaint_only: bool = False,
     ) -> Dict[str, Any]:
-        """精製された投稿文シグナルを集計・分析してレポートを返す"""
+        """投稿文シグナルを集計して返す（要約・詳細フィールドなし）"""
         complaints = self.extract_policy_complaints(
             limit=limit,
             bureau=bureau,
@@ -2215,8 +1992,6 @@ class IntegratedAnalysisEngine:
 
         if total_count == 0:
             return {
-                "filter_role": "投稿文のみを対象とした精製フィルター（スパム・事件ニュース/野次・個人日記/感想/運用ログ・無関係投稿を除外）",
-                "sampling_note": "SNS投稿から抽出された初期シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではありません。",
                 "literal_complaint_only": literal_complaint_only,
                 "total_count": 0,
                 "city_actionable_count": 0,
@@ -2230,8 +2005,6 @@ class IntegratedAnalysisEngine:
                 "by_bureau": {},
                 "by_unit": {},
                 "by_category": {},
-                "by_policy_domain": {},
-                "by_policy_lever": {},
                 "unsupervised_overview": {
                     "method": "tfidf_kmeans" if SKLEARN_AVAILABLE else "overview_grouping",
                     "bureau": bureau,
@@ -2241,20 +2014,12 @@ class IntegratedAnalysisEngine:
                     "clusters": [],
                 },
                 "top_complaints": [],
-                "analysis": {
-                    "executive_summary": (
-                        "スパム・事件ニュース/野次・個人日記/感想/運用ログ・無関係投稿を除いたうえで、条件に一致する投稿文シグナルは見つかりませんでした。"
-                    ),
-                    "key_themes": [],
-                    "action_recommendations": [],
-                },
+                "analysis": {"key_themes": []},
             }
 
         by_bureau: Dict[str, int] = {}
         by_unit: Dict[str, int] = {}
         by_category: Dict[str, int] = {}
-        by_policy_domain: Dict[str, int] = {}
-        by_policy_lever: Dict[str, int] = {}
         sentiment_breakdown = {"positive": 0, "neutral": 0, "negative": 0}
         sentiment_sum = 0.0
         priority_sum = 0
@@ -2264,7 +2029,7 @@ class IntegratedAnalysisEngine:
             bureau_name = str(item.get("responsible_bureau") or "未分類")
             by_bureau[bureau_name] = by_bureau.get(bureau_name, 0) + 1
 
-            unit_name = str(item.get("responsible_unit") or "所管課調整")
+            unit_name = str(item.get("responsible_unit") or "未指定")
             by_unit[unit_name] = by_unit.get(unit_name, 0) + 1
 
             category = str(item.get("main_category") or "その他")
@@ -2273,21 +2038,6 @@ class IntegratedAnalysisEngine:
             polarity = str(item.get("sentiment_polarity") or "neutral")
             if polarity in sentiment_breakdown:
                 sentiment_breakdown[polarity] += 1
-
-            sub_cat = str(item.get("sub_category") or "")
-            domain = "未分類"
-            if "施策領域:" in sub_cat:
-                part = sub_cat.split("施策領域:", 1)[1].split("/", 1)[0].strip()
-                if part:
-                    domain = part
-            by_policy_domain[domain] = by_policy_domain.get(domain, 0) + 1
-
-            lever = "未分類"
-            if "施策手段:" in sub_cat:
-                part = sub_cat.split("施策手段:", 1)[1].split("/", 1)[0].strip()
-                if part:
-                    lever = part
-            by_policy_lever[lever] = by_policy_lever.get(lever, 0) + 1
 
             raw_s = item.get("sentiment_score")
             score_val = (
@@ -2316,6 +2066,7 @@ class IntegratedAnalysisEngine:
             formatted_items.append(
                 {
                     "id": item.get("id"),
+                    "post_text": clean_body,
                     "post_type": item.get("post_type") or "kobe_neutral_signal",
                     "sentiment_polarity": polarity,
                     "is_city_actionable": True,
@@ -2325,42 +2076,26 @@ class IntegratedAnalysisEngine:
                     "responsible_bureau": bureau_name,
                     "responsible_unit": unit_name,
                     "category": category,
-                    "policy_domain": domain,
-                    "policy_lever": lever,
                     "ward": item.get("ward"),
                     "matched_area": item.get("matched_area"),
                     "sentiment_score": round(score_val, 2),
                     "priority_score": prio_val,
                     "likes_count": likes_val,
-                    "summary": item.get("ai_summary") or "",
-                    "post_text": clean_body,
                 }
             )
 
         unsupervised_overview = self.cluster_bureau_signals(bureau=bureau, unit=unit)
-
-        analysis_payload: Dict[str, Any] = {
-            "executive_summary": "",
-            "key_themes": [],
-            "action_recommendations": [],
-        }
+        analysis_payload: Dict[str, Any] = {"key_themes": []}
 
         if use_llm_summary:
             sample_for_llm = [
                 {
                     "id": x["id"],
-                    "post_type": x["post_type"],
-                    "sentiment_polarity": x["sentiment_polarity"],
-                    "is_city_actionable": True,
-                    "has_literal_complaint_in_text": x["has_literal_complaint_in_text"],
+                    "post_text": x["post_text"],
                     "responsible_bureau": x["responsible_bureau"],
                     "responsible_unit": x["responsible_unit"],
                     "category": x["category"],
-                    "policy_domain": x["policy_domain"],
-                    "policy_lever": x["policy_lever"],
-                    "sentiment_score": x["sentiment_score"],
-                    "priority_score": x["priority_score"],
-                    "text": sanitize_post_text_only(x["post_text"])[:300],
+                    "sentiment_polarity": x["sentiment_polarity"],
                 }
                 for x in formatted_items[:40]
             ]
@@ -2368,8 +2103,7 @@ class IntegratedAnalysisEngine:
                 summary_res = genai_client.models.generate_content(
                     model=GEMINI_MODEL,
                     contents=(
-                        "以下の精製済み投稿文シグナルデータ（JSON・textは投稿文のみ）を分析し、"
-                        "指定のJSON形式でレポートを作成してください。\n\n"
+                        "以下の投稿文データ（JSON）をもとにテーマ別件数をJSONで返してください。\n\n"
                         + json.dumps(sample_for_llm, ensure_ascii=False)
                     ),
                     config=types.GenerateContentConfig(
@@ -2379,26 +2113,12 @@ class IntegratedAnalysisEngine:
                     ),
                 )
                 parsed = json.loads(summary_res.text or "{}")
-                if isinstance(parsed, dict):
-                    analysis_payload = {
-                        "executive_summary": str(parsed.get("executive_summary") or ""),
-                        "key_themes": (
-                            parsed.get("key_themes")
-                            if isinstance(parsed.get("key_themes"), list)
-                            else []
-                        ),
-                        "action_recommendations": (
-                            parsed.get("action_recommendations")
-                            if isinstance(parsed.get("action_recommendations"), list)
-                            else []
-                        ),
-                    }
+                if isinstance(parsed, dict) and isinstance(parsed.get("key_themes"), list):
+                    analysis_payload = {"key_themes": parsed["key_themes"]}
             except Exception as e:
-                print(f"⚠️ 施策サマリー生成エラー: {e}", flush=True)
+                print(f"⚠️ テーマ集計生成エラー: {e}", flush=True)
 
         return {
-            "filter_role": "投稿文のみを対象とした精製フィルター（スパム・事件ニュース/野次・個人日記/感想/運用ログ・無関係投稿を除外）",
-            "sampling_note": "SNS投稿から抽出された初期シグナルであり、サイレントマジョリティを含む全市民の世論比率を示すものではありません。",
             "literal_complaint_only": literal_complaint_only,
             "total_count": total_count,
             "city_actionable_count": total_count,
@@ -2412,8 +2132,6 @@ class IntegratedAnalysisEngine:
             "by_bureau": by_bureau,
             "by_unit": by_unit,
             "by_category": by_category,
-            "by_policy_domain": by_policy_domain,
-            "by_policy_lever": by_policy_lever,
             "unsupervised_overview": unsupervised_overview,
             "top_complaints": formatted_items[:10],
             "analysis": analysis_payload,
@@ -2421,6 +2139,6 @@ class IntegratedAnalysisEngine:
 
 
 if __name__ == "__main__":
-    print("🧪 統合AI分析エンジン（投稿文のみ精製モード）を起動します...\n", flush=True)
+    print("🧪 統合AI分析エンジン（投稿文のみ分析モード）を起動します...\n", flush=True)
     engine = IntegratedAnalysisEngine()
     engine.analyze_and_classify_posts(limit=None, force_reanalyze=True)
