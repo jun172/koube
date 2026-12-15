@@ -249,7 +249,7 @@
             font-size: 12px;
         }
 
-        /* 投稿カード（すっきり見やすく整理） */
+        /* 投稿カード（投稿文のみ表示・詳細なし） */
         .post-item {
             padding: 14px 16px;
             margin-bottom: 12px;
@@ -267,21 +267,13 @@
         .post-header {
             display: flex;
             flex-direction: column;
-            cursor: pointer;
-            gap: 7px;
+            gap: 8px;
         }
         .post-top-row {
             display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
+            align-items: center;
+            justify-content: flex-end;
             gap: 10px;
-        }
-        .post-summary {
-            font-weight: 700;
-            color: #1a73e8;
-            font-size: 14.5px;
-            line-height: 1.45;
-            flex: 1;
         }
         .post-score-pill {
             font-size: 11px;
@@ -310,10 +302,10 @@
             color: #b06000 !important;
         }
         .post-original {
-            font-size: 13.5px;
+            font-size: 14px;
             color: #202124;
-            line-height: 1.65;
-            padding: 10px 12px;
+            line-height: 1.7;
+            padding: 12px 14px;
             background: #f8f9fa;
             border-radius: 8px;
             border-left: 3px solid #1a73e8;
@@ -472,21 +464,6 @@
         .search-icon-button { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: rgba(218, 220, 224, 0.6); border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; transition: background 0.2s, transform 0.1s; backdrop-filter: blur(4px); color: #202124; }
         .search-icon-button:hover { background: #bdc1c6; }
 
-        .tree-container {
-            margin-top: 12px;
-            padding: 12px 14px;
-            background-color: #f8f9fa;
-            border-radius: 10px;
-            border: 1px solid #dadce0;
-            animation: expandDown 0.25s ease-out;
-            overflow: hidden;
-            color: #202124;
-        }
-
-        .tree-container, .tree-container span, .tree-container div {
-            color: #3c4043;
-        }
-
         .search-mode-bar {
             display: flex;
             align-items: center;
@@ -583,10 +560,6 @@
             from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        @keyframes expandDown {
-            from { opacity: 0; transform: translateY(-4px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
     </style>
 </head>
 <body>
@@ -650,9 +623,18 @@ const PERSONAL_DIARY_OR_IMPRESSION_RE = /(おい自分|なんで自分|自分が
 const BUS_OPERATION_LOG_RE = /#神戸市バス運用/;
 const BUS_TROUBLE_SIGNAL_RE = /(故障|遅延|運休|事故|渋滞|危険|迷惑|騒音)/;
 
+function sanitizeUiPostText(text) {
+    if (!text) return '';
+    return String(text)
+        .trim()
+        .replace(/^\[[^\]]+\]\s*/, '')
+        .replace(/\s*\((?:カテゴリ|根拠|対応):[^()]*\)\s*$/, '')
+        .trim();
+}
+
 function isPersonalDiaryOrRoutineNoise(text) {
     if (!text) return false;
-    const cleaned = String(text).trim();
+    const cleaned = sanitizeUiPostText(text);
     if (!cleaned) return false;
     if (PERSONAL_DIARY_OR_IMPRESSION_RE.test(cleaned)) return true;
     if (BUS_OPERATION_LOG_RE.test(cleaned) && !BUS_TROUBLE_SIGNAL_RE.test(cleaned)) return true;
@@ -663,7 +645,7 @@ function filterOutPersonalNoiseItems(posts) {
     if (!Array.isArray(posts)) return [];
     return posts.filter(post => {
         if (!post || typeof post !== 'object') return false;
-        const candidate = post.post_text || post.text || post.summary || post.ai_summary || '';
+        const candidate = post.post_text || post.text || '';
         return !isPersonalDiaryOrRoutineNoise(candidate);
     });
 }
@@ -685,31 +667,32 @@ function matchCsvKeywords(text, wordList, limit = 5) {
 }
 
 function renderCsvReaction(rawText) {
-    if (!rawText) {
-        return '<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> なし</div>';
+    const cleanText = sanitizeUiPostText(rawText);
+    if (!cleanText) {
+        return '<div class="post-csv-match"><strong>CSV反応:</strong> なし</div>';
     }
-    if (isPersonalDiaryOrRoutineNoise(rawText)) {
-        return '<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> 対象外（個人日記・感想・定型ログ）</div>';
+    if (isPersonalDiaryOrRoutineNoise(cleanText)) {
+        return '<div class="post-csv-match"><strong>CSV反応:</strong> 対象外（個人日記・感想・定型ログ）</div>';
     }
     const placeHits = matchCsvKeywords(
-        rawText,
+        cleanText,
         [...(CSV_MASTER_DATA.cities || []), ...(CSV_MASTER_DATA.stations || []), ...(CSV_MASTER_DATA.towns || [])],
         5
     );
     const lifeHits = [];
     const cats = CSV_MASTER_DATA.lifeCategories || {};
     Object.keys(cats).forEach(cat => {
-        matchCsvKeywords(rawText, cats[cat], 3).forEach(kw => {
+        matchCsvKeywords(cleanText, cats[cat], 3).forEach(kw => {
             lifeHits.push(`${cat}:${kw}`);
         });
     });
     const posHits = matchCsvKeywords(
-        rawText,
+        cleanText,
         [...(CSV_MASTER_DATA.sentiment?.positive || []), ...(CSV_MASTER_DATA.sentiment?.youthPositive || [])],
         4
     );
     const negHits = matchCsvKeywords(
-        rawText,
+        cleanText,
         [...(CSV_MASTER_DATA.sentiment?.negative || []), ...(CSV_MASTER_DATA.sentiment?.youthNegative || [])],
         4
     );
@@ -721,9 +704,9 @@ function renderCsvReaction(rawText) {
     if (negHits.length > 0) parts.push(`ネガティブ語: ${negHits.map(escapeHtml).join(', ')}`);
 
     if (parts.length === 0) {
-        return `<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> 一致語なし</div>`;
+        return `<div class="post-csv-match"><strong>CSV反応:</strong> 一致語なし</div>`;
     }
-    return `<div class="post-csv-match" onclick="event.stopPropagation()"><strong>CSV反応:</strong> ${parts.join(' / ')}</div>`;
+    return `<div class="post-csv-match"><strong>CSV反応:</strong> ${parts.join(' / ')}</div>`;
 }
 
 let currentPosts = [];
@@ -770,12 +753,9 @@ function parseSearchTerms(queryStr) {
 
 function getPostSearchableText(post) {
     if (!post || typeof post !== 'object') return '';
+    const body = sanitizeUiPostText(post.post_text || post.text || '');
     const fields = [
-        post.post_text,
-        post.text,
-        post.summary,
-        post.ai_summary,
-        post.title,
+        body,
         post.category,
         Array.isArray(post.tags) ? post.tags.join(' ') : post.tags
     ];
@@ -801,16 +781,17 @@ function filterPostsByTerms(posts, queryStr, mode = searchMode) {
 }
 
 function highlightTextHtml(rawText, queryStr = currentQueryTitle) {
-    const safeBase = escapeHtml(rawText);
+    const cleanText = sanitizeUiPostText(rawText);
+    const safeBase = escapeHtml(cleanText);
     const terms = parseSearchTerms(queryStr);
-    if (terms.length === 0 || !rawText) return safeBase;
+    if (terms.length === 0 || !cleanText) return safeBase;
 
     const sortedTerms = Array.from(new Set(terms)).sort((a, b) => b.length - a.length);
     const escapedTerms = sortedTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     if (escapedTerms.length === 0) return safeBase;
 
     const regex = new RegExp(`(${escapedTerms.join('|')})`, 'gi');
-    return String(rawText).split(regex).map((part, idx) => {
+    return cleanText.split(regex).map((part, idx) => {
         if (idx % 2 === 1 && part) {
             return `<mark class="search-hl">${escapeHtml(part)}</mark>`;
         }
@@ -1010,8 +991,9 @@ function addTagToSearch(tag) {
 }
 
 function renderHashtags(text) {
-    if (!text) return '';
-    const matches = text.match(/#[\w\u3000-\u30ff\u4e00-\u9faf]+/g);
+    const cleanText = sanitizeUiPostText(text);
+    if (!cleanText) return '';
+    const matches = cleanText.match(/#[\w\u3000-\u30ff\u4e00-\u9faf]+/g);
     if (!matches || matches.length === 0) return '';
 
     const uniqueTags = Array.from(new Set(matches)).slice(0, 6);
@@ -1019,7 +1001,7 @@ function renderHashtags(text) {
         uniqueTags.map(tag => {
             const safeText = escapeHtml(tag);
             const safeJs = escapeJsSingleQuote(tag);
-            return `<span class="post-tag-chip" onclick="event.stopPropagation(); addTagToSearch('${safeJs}')">${safeText}</span>`;
+            return `<span class="post-tag-chip" onclick="addTagToSearch('${safeJs}')">${safeText}</span>`;
         }).join('') +
         '</div>';
 }
@@ -1041,7 +1023,7 @@ function renderSilentMajorityGauge(rawScore) {
         : `スコア ${clamped.toFixed(2)}`;
 
     return `
-        <div class="post-mini-meter" onclick="event.stopPropagation()">
+        <div class="post-mini-meter">
             <div class="post-gauge-top-labels">
                 <span class="post-gauge-lbl-neg">ネガティブ</span>
                 <span class="post-gauge-lbl-mid">中立</span>
@@ -1236,12 +1218,12 @@ function buildPostsItemsHtml(posts) {
     }
 
     return cleanPosts.map((post) => {
-        const summaryText = highlightTextHtml(post.summary || "要約なし", currentQueryTitle);
-        const rawOriginalText = post.post_text || post.title || (post.summary || "要約なし");
+        const rawOriginalText = sanitizeUiPostText(post.post_text || post.text || '');
+        if (!rawOriginalText) return '';
+
         const originalText = highlightTextHtml(rawOriginalText, currentQueryTitle);
         const gaugeHtml = renderSilentMajorityGauge(post.sentiment_score);
         const tagsHtml = renderHashtags(rawOriginalText);
-        const safePostId = escapeJsSingleQuote(post.id ?? '');
 
         let dateStr = '';
         if (post.collected_at) {
@@ -1272,9 +1254,8 @@ function buildPostsItemsHtml(posts) {
 
         return `
             <div class="post-item">
-                <div class="post-header" onclick="toggleLogicTree(this, '${safePostId}')">
+                <div class="post-header">
                     <div class="post-top-row">
-                        <div class="post-summary">${summaryText}</div>
                         ${scoreBadge}
                     </div>
                     <div class="post-original">${originalText}</div>
@@ -1285,7 +1266,7 @@ function buildPostsItemsHtml(posts) {
                 </div>
             </div>
         `;
-    }).join('');
+    }).filter(Boolean).join('');
 }
 
 async function triggerXCollection() {
@@ -1464,7 +1445,7 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
 
     displayArea.innerHTML = `
         <div class="analysis-card" style="width: 100%; box-sizing: border-box;">
-            <div class="result-query-banner" onclick="event.stopPropagation()">
+            <div class="result-query-banner">
                 <div>
                     <span class="result-op-badge">${searchMode.toUpperCase()}検索</span>
                     <span style="margin-left: 6px;">条件:</span>
@@ -1476,7 +1457,7 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
                 </div>
             </div>
 
-            <div class="interactive-gauge-panel" onclick="event.stopPropagation()">
+            <div class="interactive-gauge-panel">
                 <div class="interactive-gauge-top">
                     <span class="interactive-gauge-heading">ゲージバー操作で投稿傾向を観察</span>
                 </div>
@@ -1520,68 +1501,9 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
     refreshFilteredListView();
 }
 
-async function renderSimpleTree(container, postId) {
-    let rawData;
-    try {
-        const response = await fetch(`${API_BASE_URL}/api/tree/post/${encodeURIComponent(postId)}`);
-        if (!response.ok) {
-            container.innerHTML = `<div style="font-size: 12px; color: #666; padding: 6px;">※ この投稿に紐づく詳細カテゴリデータはありません。</div>`;
-            return;
-        }
-        rawData = await response.json();
-    } catch (error) {
-        container.innerHTML = `<div style="font-size: 12px; color: #d93025; padding: 6px;">※ データ取得エラーが発生しました。</div>`;
-        return;
-    }
-
-    if (!rawData || !rawData.name || rawData.name === "データなし") {
-        container.innerHTML = `<div style="font-size: 12px; color: #666; padding: 6px;">※ この投稿に紐づく詳細カテゴリデータはありません。</div>`;
-        return;
-    }
-
-    let html = `<div style="font-size: 13px; color: #202124; padding: 4px;">`;
-    html += `<div style="font-weight: bold; color: #1a73e8; margin-bottom: 8px;">📁 ${escapeHtml(rawData.name)}</div>`;
-
-    if (rawData.children && rawData.children.length > 0) {
-        html += `<ul style="margin: 0; padding-left: 20px; list-style-type: disc; display: flex; flex-direction: column; gap: 4px;">`;
-        rawData.children.forEach(child => {
-            html += `<li style="color: #3c4043;">${escapeHtml(child.name)}`;
-            if (child.children && child.children.length > 0) {
-                html += `<ul style="margin: 4px 0 0 0; padding-left: 20px; list-style-type: circle;">`;
-                child.children.forEach(grandChild => {
-                    html += `<li style="color: #5f6368; font-size: 12px;">${escapeHtml(grandChild.name)}</li>`;
-                });
-                html += `</ul>`;
-            }
-            html += `</li>`;
-        });
-        html += `</ul>`;
-    }
-    html += `</div>`;
-
-    container.innerHTML = html;
-}
-
-function toggleLogicTree(headerElement, postId) {
-    const parent = headerElement.parentElement;
-    if (!parent) return;
-    let treeContainer = parent.querySelector('.tree-container');
-
-    if (treeContainer) {
-        treeContainer.style.animation = 'fadeIn 0.2s ease-out reverse';
-        setTimeout(() => treeContainer.remove(), 180);
-        return;
-    }
-
-    parent.querySelectorAll('.tree-container').forEach(el => el.remove());
-
-    treeContainer = document.createElement('div');
-    treeContainer.className = 'tree-container';
-    treeContainer.innerHTML = `<div class="tree-canvas" style="min-height: auto; padding: 5px;"></div>`;
-    parent.appendChild(treeContainer);
-
-    const canvas = treeContainer.querySelector('.tree-canvas');
-    if (canvas) renderSimpleTree(canvas, postId);
+function toggleLogicTree() {
+    // 詳細ツリーは非表示に設定済み
+    return;
 }
 
 async function handleLogout() {
