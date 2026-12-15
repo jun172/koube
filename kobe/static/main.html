@@ -487,6 +487,86 @@
             color: #3c4043;
         }
 
+        .search-mode-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            max-width: 600px;
+            width: 100%;
+            font-size: 12px;
+            color: #5f6368;
+        }
+        .search-mode-toggle {
+            display: inline-flex;
+            align-items: center;
+            background: #f1f3f4;
+            border: 1px solid #dadce0;
+            border-radius: 999px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .search-mode-btn {
+            border: none;
+            background: transparent;
+            color: #5f6368;
+            font-size: 11.5px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background-color 0.15s, color 0.15s;
+        }
+        .search-mode-btn.active {
+            background: #1a73e8;
+            color: #ffffff;
+        }
+        .search-mode-hint {
+            font-size: 11.5px;
+            color: #5f6368;
+        }
+        .result-query-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 10px 14px;
+            margin-bottom: 14px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 12.5px;
+        }
+        .result-term-badge {
+            display: inline-block;
+            background: #e8f0fe;
+            color: #1967d2 !important;
+            border: 1px solid #c2d7fa;
+            border-radius: 6px;
+            padding: 1px 7px;
+            font-size: 11.5px;
+            font-weight: 700;
+            margin-right: 4px;
+        }
+        .result-op-badge {
+            font-size: 11px;
+            font-weight: 700;
+            color: #0f766e !important;
+            background: #ccfbf1;
+            border: 1px solid #99f6e4;
+            border-radius: 999px;
+            padding: 2px 8px;
+        }
+        mark.search-hl {
+            background: #fef08a;
+            color: #202124 !important;
+            padding: 0 2px;
+            border-radius: 2px;
+            font-weight: 600;
+        }
+
         @media (max-width: 768px) {
             .sidebar { position: fixed; top: 0; left: 0; height: 100%; transform: translateX(-100%); box-shadow: 4px 0 15px rgba(0,0,0,0.1); }
             .sidebar.open { transform: translateX(0); }
@@ -537,9 +617,19 @@
                 </div>
             </div>
             <div class="bottom-input-section">
+                <div class="search-mode-bar">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span>検索条件:</span>
+                        <div class="search-mode-toggle" role="group" aria-label="検索条件モード">
+                            <button type="button" id="modeAndBtn" class="search-mode-btn active" onclick="setSearchMode('and')">AND（すべて含む）</button>
+                            <button type="button" id="modeOrBtn" class="search-mode-btn" onclick="setSearchMode('or')">OR（いずれか含む）</button>
+                        </div>
+                    </div>
+                    <span id="searchModeHint" class="search-mode-hint">スペース区切りで複数語をすべて含む投稿を検索</span>
+                </div>
                 <div class="tag-container" id="tagContainer"></div>
                 <div class="search-container">
-                    <input type="text" id="searchInput" placeholder="データベース内を検索（例: 道路, バス, 三宮）..." class="search-input" onkeydown="handleSearchKeyDown(event)">
+                    <input type="text" id="searchInput" placeholder="AND検索（例: 道路 三宮）..." class="search-input" onkeydown="handleSearchKeyDown(event)">
                     <button type="button" class="search-icon-button" onclick="executeSearch()">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <circle cx="11" cy="11" r="7" stroke="#333" stroke-width="2.2"/>
@@ -648,6 +738,9 @@ let isRunningAi = false;
 let gaugeMinScore = -1.0;
 let gaugeMaxScore = 1.0;
 
+let searchMode = 'and';
+let lastRawSearchPosts = [];
+
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
     return String(value)
@@ -663,6 +756,95 @@ function escapeJsSingleQuote(value) {
     return String(value)
         .replace(/\\/g, '\\\\')
         .replace(/'/g, "\\'");
+}
+
+function parseSearchTerms(queryStr) {
+    if (!queryStr) return [];
+    const normalized = String(queryStr).normalize('NFKC').trim();
+    if (!normalized) return [];
+    return normalized
+        .split(/[\s\u3000]+/)
+        .map(t => t.trim())
+        .filter(t => t.length > 0 && t.toUpperCase() !== 'AND');
+}
+
+function getPostSearchableText(post) {
+    if (!post || typeof post !== 'object') return '';
+    const fields = [
+        post.post_text,
+        post.text,
+        post.summary,
+        post.ai_summary,
+        post.title,
+        post.category,
+        Array.isArray(post.tags) ? post.tags.join(' ') : post.tags
+    ];
+    return fields.filter(Boolean).join(' ').normalize('NFKC').toLowerCase();
+}
+
+function filterPostsByTerms(posts, queryStr, mode = searchMode) {
+    const cleanPosts = filterOutPersonalNoiseItems(Array.isArray(posts) ? posts : []);
+    const terms = parseSearchTerms(queryStr);
+    if (terms.length === 0) return cleanPosts;
+
+    const lowerTerms = terms.map(t => t.toLowerCase());
+    if (mode === 'and') {
+        return cleanPosts.filter(post => {
+            const hay = getPostSearchableText(post);
+            return lowerTerms.every(term => hay.includes(term));
+        });
+    }
+    return cleanPosts.filter(post => {
+        const hay = getPostSearchableText(post);
+        return lowerTerms.some(term => hay.includes(term));
+    });
+}
+
+function highlightTextHtml(rawText, queryStr = currentQueryTitle) {
+    const safeBase = escapeHtml(rawText);
+    const terms = parseSearchTerms(queryStr);
+    if (terms.length === 0 || !rawText) return safeBase;
+
+    const sortedTerms = Array.from(new Set(terms)).sort((a, b) => b.length - a.length);
+    const escapedTerms = sortedTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (escapedTerms.length === 0) return safeBase;
+
+    const regex = new RegExp(`(${escapedTerms.join('|')})`, 'gi');
+    return String(rawText).split(regex).map((part, idx) => {
+        if (idx % 2 === 1 && part) {
+            return `<mark class="search-hl">${escapeHtml(part)}</mark>`;
+        }
+        return escapeHtml(part);
+    }).join('');
+}
+
+function updateSearchModeUi() {
+    const andBtn = document.getElementById('modeAndBtn');
+    const orBtn = document.getElementById('modeOrBtn');
+    const hintEl = document.getElementById('searchModeHint');
+    const inputEl = document.getElementById('searchInput');
+
+    if (andBtn) andBtn.classList.toggle('active', searchMode === 'and');
+    if (orBtn) orBtn.classList.toggle('active', searchMode === 'or');
+
+    if (searchMode === 'and') {
+        if (hintEl) hintEl.textContent = 'スペース区切りで複数語をすべて含む投稿を検索';
+        if (inputEl) inputEl.placeholder = 'AND検索（例: 道路 三宮）...';
+    } else {
+        if (hintEl) hintEl.textContent = 'スペース区切りでいずれかの語を含む投稿を検索';
+        if (inputEl) inputEl.placeholder = 'OR検索（例: 道路, バス, 三宮）...';
+    }
+}
+
+async function setSearchMode(newMode) {
+    if (newMode !== 'and' && newMode !== 'or') return;
+    searchMode = newMode;
+    updateSearchModeUi();
+
+    if (currentQueryTitle && lastRawSearchPosts.length > 0) {
+        currentPosts = filterPostsByTerms(lastRawSearchPosts, currentQueryTitle, searchMode);
+        renderPostsContainer(currentQueryTitle, currentPosts, currentTabState, currentHistoryId);
+    }
 }
 
 window.onload = async function() {
@@ -691,6 +873,7 @@ window.onload = async function() {
     }
 
     renderTags();
+    updateSearchModeUi();
 };
 
 function handleSearchKeyDown(event) {
@@ -712,15 +895,21 @@ async function executeSearch() {
     isSearching = true;
 
     try {
-        const response = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(query)}`);
+        const params = new URLSearchParams({
+            q: query,
+            mode: searchMode,
+            logic: searchMode.toUpperCase()
+        });
+        const response = await fetch(`${API_BASE_URL}/api/search?${params.toString()}`);
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }
         const data = await response.json();
 
-        currentQueryTitle = data.query || query;
+        currentQueryTitle = query;
         const rawPosts = data.results && data.results.posts ? data.results.posts : (data.posts || []);
-        currentPosts = filterOutPersonalNoiseItems(rawPosts);
+        lastRawSearchPosts = filterOutPersonalNoiseItems(rawPosts);
+        currentPosts = filterPostsByTerms(lastRawSearchPosts, currentQueryTitle, searchMode);
         currentHistoryId = data.history_id || '';
         currentTabState = 'all';
 
@@ -1047,9 +1236,9 @@ function buildPostsItemsHtml(posts) {
     }
 
     return cleanPosts.map((post) => {
-        const summaryText = escapeHtml(post.summary || "要約なし");
+        const summaryText = highlightTextHtml(post.summary || "要約なし", currentQueryTitle);
         const rawOriginalText = post.post_text || post.title || (post.summary || "要約なし");
-        const originalText = escapeHtml(rawOriginalText);
+        const originalText = highlightTextHtml(rawOriginalText, currentQueryTitle);
         const gaugeHtml = renderSilentMajorityGauge(post.sentiment_score);
         const tagsHtml = renderHashtags(rawOriginalText);
         const safePostId = escapeJsSingleQuote(post.id ?? '');
@@ -1227,6 +1416,7 @@ function startNewSearch() {
     const input = document.getElementById('searchInput');
     if (input) input.value = '';
     currentPosts = [];
+    lastRawSearchPosts = [];
     currentHistoryId = null;
     gaugeMinScore = -1.0;
     gaugeMaxScore = 1.0;
@@ -1267,8 +1457,24 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
     const initialLeft = (((gaugeMinScore + 1.0) / 2.0) * 100).toFixed(1);
     const initialWidth = Math.max(1, (((gaugeMaxScore - gaugeMinScore) / 2.0) * 100)).toFixed(1);
 
+    const terms = parseSearchTerms(queryTitle);
+    const termBadgesHtml = terms.length > 0
+        ? terms.map(t => `<span class="result-term-badge">${escapeHtml(t)}</span>`).join(`<span style="font-size:11px; font-weight:700; color:#0f766e; margin-right:4px;">${searchMode.toUpperCase()}</span>`)
+        : `<span class="result-term-badge">${escapeHtml(queryTitle)}</span>`;
+
     displayArea.innerHTML = `
         <div class="analysis-card" style="width: 100%; box-sizing: border-box;">
+            <div class="result-query-banner" onclick="event.stopPropagation()">
+                <div>
+                    <span class="result-op-badge">${searchMode.toUpperCase()}検索</span>
+                    <span style="margin-left: 6px;">条件:</span>
+                    <span style="margin-left: 4px;">${termBadgesHtml}</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="search-mode-btn ${searchMode === 'and' ? 'active' : ''}" onclick="setSearchMode('and')">AND</button>
+                    <button type="button" class="search-mode-btn ${searchMode === 'or' ? 'active' : ''}" onclick="setSearchMode('or')">OR</button>
+                </div>
+            </div>
 
             <div class="interactive-gauge-panel" onclick="event.stopPropagation()">
                 <div class="interactive-gauge-top">

@@ -43,6 +43,122 @@ SAMPLING_NOTE_TEXT = (
 
 
 # =====================================================================
+# テスト用投稿文（posts_test）＆ キーワード抽出・AND検索ヘルパー
+# =====================================================================
+POSTS_TEST: List[str] = [
+    "今日所用で兵庫県県庁行ったら左翼のジジイとババアが歩道と歩道橋占拠してやめろ〜ってやってたけど県庁の業務を妨害し近隣の会社にも住民の騒音、どうせ道路の使用許可も取ってない",
+    "またもや六甲トンネル下ってきた交差点で事故ほんまに危険⚠️午前8時って通学の時間で神戸市バスに追突なんでトラックを通行禁止にしないのか？トンネル抜けたら標高500mそこから",
+    "人口減少は兵庫県神戸市が全国No.1。札幌市や川崎市に追い抜かれて全国5位から全国🐭ワースト1位に輝いた。市民としてメリットとデメリットの両方の感情ありますね!?仕方がないけど",
+    "神戸を盛り上げようが話題やけど、ぶっちゃけパイ山があって東急ハンズがあって駅にオーパがあって神戸阪急がそごうで神戸阪急はハーバーランドにあった時代に戻してほしいですね。",
+    "@div86621833 工事費が安価なモノレールや新交通システムは、つくばエクスプレスみたいに、簡単に本数や両数を増やせないので、舎人ライナーや、神戸ポートライナーみたいな 地獄",
+    "@noiehoie @YouTube 阪神・淡路後の低金利時代に先行投資した防災・減災のインフラ整備の借金を含め、全体の県残高は４兆８１４１億円。長期金利が上昇しており、今後、多額の",
+    "12日記者会見で齋藤知事が、大企業誘致補助金見直しに言及！日本共産党県議団だけが、唯一一貫して求めてきたこと。齋藤知事就任以降、補助率をこれまでの3%から、業種に応じて7",
+    "寒い中の雨天で 神戸マラソン当日で 案の定投票率２８％とかいう低さで 現職・全組織票相手にかなりの善戦してますね しかも尼崎はずーっと左派が強い地域だし 有権者は見てないようで",
+    "あんなにどこでも、走りながらも自撮りをしていた知事のマナー的な話は聞かなかったんですかね。齋藤元彦知事「携われた方々の思い傷つける」神戸マラソンでの抗議に苦言 スタート",
+    "#斎藤元彦カルタ 【し】 写真撮影はマナーを守ってお願いします！#斎藤元彦 #神戸マラソン #神戸マラソン2026 https://t.co/U4qRkIAUcS",
+]
+posts_test = POSTS_TEST
+
+DEFAULT_DETECT_KEYWORDS: List[str] = [
+    "神戸", "神戸市", "東灘区", "灘区", "中央区", "兵庫区", "長田区",
+    "須磨区", "垂水区", "北区", "西区", "三宮", "三ノ宮", "元町", "新長田",
+    "ハーバーランド", "ポートライナー", "六甲トンネル", "県庁", "神戸マラソン",
+    "不満", "改善", "要望", "問題", "危険", "道路", "インフラ",
+    "渋滞", "混雑", "バス", "電車", "公園", "ゴミ", "子育て", "行政",
+    "事故", "騒音", "人口減少", "補助金",
+]
+
+
+def parse_and_keywords(query: Optional[str]) -> List[str]:
+    """
+    AND検索用のクエリ文字列をキーワードリストに分割する。
+    例: "神戸市 バス" / "神戸市,危険" / "神戸市、バス" / "神戸市 AND 危険"
+    """
+    raw = str(query or "").strip()
+    if not raw:
+        return []
+    normalized = re.sub(r"\s+(?:AND|and|＆|&&)\s+", " ", raw)
+    parts = re.split(r"[\s,、， ]+", normalized)
+    keywords: List[str] = []
+    for part in parts:
+        token = part.strip()
+        if token and token not in keywords:
+            keywords.append(token)
+    return keywords
+
+
+def matches_all_keywords(text: Optional[str], keywords: List[str]) -> bool:
+    """投稿文（post_text）が指定されたキーワードをすべて含む場合のみ True を返す"""
+    raw = str(text or "").strip()
+    valid_keywords = [str(k).strip() for k in (keywords or []) if str(k).strip()]
+    if not raw or not valid_keywords:
+        return False
+    lowered = raw.lower()
+    return all((kw in raw) or (kw.lower() in lowered) for kw in valid_keywords)
+
+
+def match_keywords_in_text(
+    text: Optional[str],
+    keywords: Optional[List[str]] = None,
+) -> List[str]:
+    """投稿文（post_text）から一致するキーワードを抽出し、引っかかった順で返す"""
+    raw = str(text or "").strip()
+    if not raw:
+        return []
+    lowered = raw.lower()
+    target_keywords = keywords if keywords is not None else DEFAULT_DETECT_KEYWORDS
+    matched: List[str] = []
+    for kw in target_keywords:
+        k = str(kw or "").strip()
+        if not k:
+            continue
+        if k in raw or k.lower() in lowered:
+            if k not in matched:
+                matched.append(k)
+    return matched
+
+
+def filter_posts_by_keywords(
+    posts: List[str],
+    keywords: Optional[List[str]] = None,
+    only_matched: bool = True,
+    match_mode: Literal["or", "and"] = "or",
+) -> List[Dict[str, Any]]:
+    """投稿文リストに対してキーワード照合を行い、条件に合う投稿を返す"""
+    results: List[Dict[str, Any]] = []
+    target_keywords = keywords if keywords is not None else DEFAULT_DETECT_KEYWORDS
+
+    for idx, raw_text in enumerate(posts or [], start=1):
+        text = str(raw_text or "").strip()
+        if not text:
+            continue
+
+        if match_mode == "and":
+            is_hit = matches_all_keywords(text, target_keywords)
+            hit_keywords = (
+                match_keywords_in_text(text, keywords=target_keywords + DEFAULT_DETECT_KEYWORDS)
+                if is_hit
+                else []
+            )
+        else:
+            hit_keywords = match_keywords_in_text(text, keywords=target_keywords)
+            is_hit = bool(hit_keywords)
+
+        if only_matched and not is_hit:
+            continue
+
+        results.append(
+            {
+                "index": idx,
+                "post_text": text,
+                "matched_keywords": hit_keywords,
+                "matched_count": len(hit_keywords),
+            }
+        )
+    return results
+
+
+# =====================================================================
 # セキュリティ＆運用設定（環境変数で段階的に厳格化可能）
 # =====================================================================
 BASE_DIR = Path(__file__).resolve().parent
@@ -750,7 +866,6 @@ _URL_RE = re.compile(
 _MENTION_OR_TAG_RE = re.compile(r"[@＠]\S+|[#＃]\S+")
 _MEANINGFUL_CHAR_RE = re.compile(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]")
 
-# ニュース・報道・外部メディア・他地域/外部話題の除外パターン
 _NEWS_AND_EXTERNAL_KW: Tuple[str, ...] = (
     "【速報】",
     "速報",
@@ -848,17 +963,14 @@ def is_filtered_noise_text(text: str) -> Tuple[bool, str]:
     if not raw:
         return True, "empty_text"
 
-    # 1. URLを含む投稿はすべて除外
     if _URL_RE.search(raw):
         return True, "contains_url"
 
-    # 2. 意味のある文字が極端に少ない投稿を除外
     if len(_MEANINGFUL_CHAR_RE.findall(raw)) < 2:
         return True, "no_meaningful_text"
 
     lowered = raw.lower()
 
-    # 3. ニュース・報道・外部メディア・他地域/外部話題を除外
     if _NEWS_AND_EXTERNAL_RE.search(raw):
         return True, "news_or_external_pattern"
 
@@ -866,7 +978,6 @@ def is_filtered_noise_text(text: str) -> Tuple[bool, str]:
         if kw in lowered:
             return True, f"news_or_external_kw:{kw}"
 
-    # 4. PR / スパム / 野次・事件報道を除外
     if re.search(r"(?<![a-z0-9])pr(?![a-z0-9])", lowered):
         return True, "pr_keyword"
 
@@ -877,7 +988,6 @@ def is_filtered_noise_text(text: str) -> Tuple[bool, str]:
     if _YAJI_OR_INCIDENT_RE.search(raw):
         return True, "incident_or_yaji"
 
-    # 5. ハッシュタグ・メンションのみの投稿を除外
     body_no_tags = _MENTION_OR_TAG_RE.sub("", raw).strip()
     if len(body_no_tags) < 4 and ("#" in raw or "＃" in raw or "@" in raw or "＠" in raw):
         return True, "tag_only_post"
@@ -1013,6 +1123,103 @@ def deduplicate_similar_items(
             unique_items.append(item)
 
     return unique_items
+
+
+def _run_search_items(
+    q: str,
+    match_mode: Literal["or", "and"] = "or",
+    bureau: Optional[str] = None,
+    unit: Optional[str] = None,
+) -> Tuple[str, List[str], List[Dict[str, Any]]]:
+    """キーワード検索（OR / AND）を実行し、(表示用クエリ, 解析キーワード一覧, 抽出投稿リスト) を返す"""
+    cleaned_q = str(q or "").strip()
+    if not cleaned_q:
+        raise HTTPException(status_code=400, detail="検索キーワードを入力してください。")
+
+    and_keywords = parse_and_keywords(cleaned_q)
+    keywords_for_match = and_keywords if and_keywords else [cleaned_q]
+
+    engine = IntegratedAnalysisEngine()
+    solvable_items = _filter_noise_items(
+        engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
+    )
+
+    seen_texts = set()
+    posts: List[Dict[str, Any]] = []
+
+    for item in solvable_items:
+        if not isinstance(item, dict):
+            continue
+
+        raw_text = item.get("post_text")
+        text = str(raw_text).strip() if raw_text is not None else ""
+        if not text:
+            continue
+
+        if match_mode == "and":
+            is_match = matches_all_keywords(text, keywords_for_match)
+        else:
+            is_match = cleaned_q.lower() in text.lower() or any(
+                (kw in text) or (kw.lower() in text.lower()) for kw in keywords_for_match
+            )
+
+        if not is_match:
+            continue
+        if text in seen_texts:
+            continue
+        seen_texts.add(text)
+
+        likes_val = item.get("likes_count")
+        likes_int = (
+            int(float(likes_val))
+            if isinstance(likes_val, (int, float, str)) and str(likes_val).strip()
+            else 0
+        )
+
+        sentiment_val = item.get("sentiment_score")
+        sentiment_float = (
+            float(sentiment_val)
+            if isinstance(sentiment_val, (int, float, str)) and str(sentiment_val).strip()
+            else 0.0
+        )
+
+        priority_val = item.get("total_priority_score")
+        priority_int = (
+            int(float(priority_val))
+            if isinstance(priority_val, (int, float, str)) and str(priority_val).strip()
+            else 0
+        )
+
+        summary_val = item.get("ai_summary")
+        summary_str = str(summary_val).strip() if summary_val else "（要約なし）"
+
+        area_val = item.get("matched_area")
+        ward_val = item.get("ward")
+        cat_val = item.get("main_category")
+        plat_val = item.get("platform")
+
+        posts.append(
+            {
+                "id": item.get("id"),
+                "summary": summary_str,
+                "post_text": text,
+                "matched_keywords": match_keywords_in_text(
+                    text, keywords=keywords_for_match + DEFAULT_DETECT_KEYWORDS
+                ),
+                "matched_area": str(area_val) if area_val is not None else "",
+                "ward": str(ward_val) if ward_val is not None else "",
+                "responsible_bureau": item.get("responsible_bureau"),
+                "responsible_unit": item.get("responsible_unit"),
+                "likes": likes_int,
+                "topic_key": str(cat_val) if cat_val else (str(plat_val) if plat_val else "X"),
+                "collected_at": item.get("collected_at"),
+                "sentiment_score": sentiment_float,
+                "priority_score": priority_int,
+            }
+        )
+
+    posts = deduplicate_similar_items(posts, threshold=0.75)
+    return cleaned_q, keywords_for_match, posts
 
 
 # =====================================================================
@@ -1193,6 +1400,35 @@ def forgot_password(data: PasswordResetRequestSchema):
 # =====================================================================
 # 分析・精製フィルター・データ取得・履歴・キーワード API
 # =====================================================================
+@app.get("/api/posts/test")
+def get_posts_test_matched(
+    q: Optional[str] = Query(default=None, max_length=200, description="指定時はこのキーワードで照合（空白・カンマ・AND区切り可）"),
+    only_matched: bool = Query(default=True, description="Trueなら条件に一致した投稿のみ表示"),
+    match_mode: Literal["or", "and"] = Query(default="or", description="or: いずれか一致 / and: すべて一致"),
+):
+    """posts_test の投稿文をキーワードで照合し、条件に一致した投稿を表示する"""
+    if q and q.strip():
+        target_keywords = parse_and_keywords(q) if match_mode == "and" else [q.strip()]
+    else:
+        target_keywords = DEFAULT_DETECT_KEYWORDS
+
+    matched_posts = filter_posts_by_keywords(
+        POSTS_TEST,
+        keywords=target_keywords,
+        only_matched=only_matched,
+        match_mode=match_mode,
+    )
+    return {
+        "source": "posts_test",
+        "match_mode": match_mode,
+        "keywords": target_keywords,
+        "only_matched": only_matched,
+        "count": len(matched_posts),
+        "posts_test": [item["post_text"] for item in matched_posts],
+        "posts": matched_posts,
+    }
+
+
 @app.post("/api/collect")
 async def trigger_collection(
     req: Optional[CollectionRequest] = None,
@@ -1242,9 +1478,11 @@ def judge_single_kobe_issue(payload: JudgeTextRequest):
     try:
         engine = IntegratedAnalysisEngine()
         result = engine.judge_kobe_issue(payload.text)
+        matched_keywords = match_keywords_in_text(payload.text)
         return {
             "filter_role": FILTER_ROLE_DESCRIPTION,
             "sampling_note": SAMPLING_NOTE_TEXT,
+            "matched_keywords": matched_keywords,
             **result,
         }
     except Exception as e:
@@ -1262,6 +1500,8 @@ def get_kobe_solvable_issues(
         engine = IntegratedAnalysisEngine()
         raw_items = engine.extract_policy_complaints(limit=limit, bureau=bureau, unit=unit)
         issues = deduplicate_similar_items(_filter_noise_items(raw_items), threshold=0.75)
+        for item in issues:
+            item["matched_keywords"] = match_keywords_in_text(item.get("post_text"))
         return {
             "filter_role": FILTER_ROLE_DESCRIPTION,
             "sampling_note": SAMPLING_NOTE_TEXT,
@@ -1307,7 +1547,10 @@ def get_issues(
         items = _filter_noise_items(engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit))
         if history_id:
             items = [item for item in items if str(item.get("history_id") or "") == history_id]
-        return deduplicate_similar_items(items, threshold=0.75)
+        deduped = deduplicate_similar_items(items, threshold=0.75)
+        for item in deduped:
+            item["matched_keywords"] = match_keywords_in_text(item.get("post_text"))
+        return deduped
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "課題データの取得に失敗しました。"))
 
@@ -1449,76 +1692,26 @@ async def delete_page():
     raise HTTPException(status_code=404, detail="delete.html not found")
 
 
-# --- キーワード検索 & Web表示用API ---
-@app.get("/api/search")
-def search_issues(
-    q: str = Query(..., min_length=1, max_length=100, description="検索キーワード"),
+# --- キーワード検索（OR / AND）& Web表示用API ---
+@app.get("/api/search/and")
+def search_issues_and(
+    q: str = Query(..., min_length=1, max_length=200, description="AND検索キーワード（空白・カンマ・AND区切りで複数指定可）"),
     bureau: Optional[str] = Query(default=None, max_length=60),
     unit: Optional[str] = Query(default=None, max_length=80),
 ):
-    cleaned_q = q.strip()
-    if not cleaned_q:
-        raise HTTPException(status_code=400, detail="検索キーワードを入力してください。")
-
+    """指定されたすべてのキーワードを含む投稿のみを返すAND検索API"""
     try:
-        engine = IntegratedAnalysisEngine()
-        solvable_items = _filter_noise_items(
-            engine.extract_policy_complaints(limit=None, bureau=bureau, unit=unit)
+        cleaned_q, and_keywords, posts = _run_search_items(
+            q=q,
+            match_mode="and",
+            bureau=bureau,
+            unit=unit,
         )
-
-        seen_texts = set()
-        posts = []
-
-        for item in solvable_items:
-            if not isinstance(item, dict):
-                continue
-
-            raw_text = item.get("post_text")
-            text = str(raw_text).strip() if raw_text is not None else ""
-            if not text or cleaned_q.lower() not in text.lower():
-                continue
-            if text in seen_texts:
-                continue
-            seen_texts.add(text)
-
-            likes_val = item.get("likes_count")
-            likes_int = int(float(likes_val)) if isinstance(likes_val, (int, float, str)) and str(likes_val).strip() else 0
-
-            sentiment_val = item.get("sentiment_score")
-            sentiment_float = float(sentiment_val) if isinstance(sentiment_val, (int, float, str)) and str(sentiment_val).strip() else 0.0
-
-            priority_val = item.get("total_priority_score")
-            priority_int = int(float(priority_val)) if isinstance(priority_val, (int, float, str)) and str(priority_val).strip() else 0
-
-            summary_val = item.get("ai_summary")
-            summary_str = str(summary_val).strip() if summary_val else "（要約なし）"
-
-            area_val = item.get("matched_area")
-            ward_val = item.get("ward")
-            cat_val = item.get("main_category")
-            plat_val = item.get("platform")
-
-            posts.append({
-                "id": item.get("id"),
-                "summary": summary_str,
-                "post_text": text,
-                "matched_area": str(area_val) if area_val is not None else "",
-                "ward": str(ward_val) if ward_val is not None else "",
-                "responsible_bureau": item.get("responsible_bureau"),
-                "responsible_unit": item.get("responsible_unit"),
-                "likes": likes_int,
-                "topic_key": str(cat_val) if cat_val else (str(plat_val) if plat_val else "X"),
-                "collected_at": item.get("collected_at"),
-                "sentiment_score": sentiment_float,
-                "priority_score": priority_int,
-            })
-
-        posts = deduplicate_similar_items(posts, threshold=0.75)
         history_id = str(uuid.uuid4())[:16]
         try:
             supabase.table("chat_histories").insert({
                 "id": history_id,
-                "query": cleaned_q,
+                "query": f"AND: {' & '.join(and_keywords)}",
                 "results": {"posts": posts},
             }).execute()
         except Exception as insert_err:
@@ -1527,11 +1720,60 @@ def search_issues(
         return {
             "filter_role": FILTER_ROLE_DESCRIPTION,
             "sampling_note": SAMPLING_NOTE_TEXT,
+            "match_mode": "and",
             "query": cleaned_q,
+            "keywords": and_keywords,
+            "count": len(posts),
             "history_id": history_id,
             "posts": posts,
         }
 
+    except HTTPException:
+        raise
+    except Exception as e:
+        print("========== AND検索APIエラー発生 ==========")
+        traceback.print_exc()
+        print("==========================================")
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "AND検索処理に失敗しました。"))
+
+
+@app.get("/api/search")
+def search_issues(
+    q: str = Query(..., min_length=1, max_length=200, description="検索キーワード"),
+    match_mode: Literal["or", "and"] = Query(default="or", description="or: 部分一致 / and: 複数キーワードすべて一致"),
+    bureau: Optional[str] = Query(default=None, max_length=60),
+    unit: Optional[str] = Query(default=None, max_length=80),
+):
+    try:
+        cleaned_q, keywords_for_match, posts = _run_search_items(
+            q=q,
+            match_mode=match_mode,
+            bureau=bureau,
+            unit=unit,
+        )
+        history_id = str(uuid.uuid4())[:16]
+        try:
+            supabase.table("chat_histories").insert({
+                "id": history_id,
+                "query": f"AND: {' & '.join(keywords_for_match)}" if match_mode == "and" else cleaned_q,
+                "results": {"posts": posts},
+            }).execute()
+        except Exception as insert_err:
+            print(f"History save error: {insert_err}")
+
+        return {
+            "filter_role": FILTER_ROLE_DESCRIPTION,
+            "sampling_note": SAMPLING_NOTE_TEXT,
+            "match_mode": match_mode,
+            "query": cleaned_q,
+            "keywords": keywords_for_match,
+            "count": len(posts),
+            "history_id": history_id,
+            "posts": posts,
+        }
+
+    except HTTPException:
+        raise
     except Exception as e:
         print("========== 検索APIエラー発生 ==========")
         traceback.print_exc()
@@ -1608,7 +1850,11 @@ def create_post(
             "post_text": post.post_text,
             "original_post_id": f"web_{uuid.uuid4()}",
         }).execute()
-        return {"message": "投稿が保存されました", "data": response.data}
+        return {
+            "message": "投稿が保存されました",
+            "matched_keywords": match_keywords_in_text(post.post_text),
+            "data": response.data,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "投稿の保存に失敗しました。"))
 
@@ -1622,7 +1868,10 @@ def get_posts():
             row for row in raw_rows if isinstance(row, dict)
         ]
         cleaned_rows = _filter_noise_items(rows)
-        return {"posts": deduplicate_similar_items(cleaned_rows, threshold=0.75)}
+        deduped = deduplicate_similar_items(cleaned_rows, threshold=0.75)
+        for row in deduped:
+            row["matched_keywords"] = match_keywords_in_text(row.get("post_text"))
+        return {"posts": deduped}
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "投稿一覧の取得に失敗しました。"))
 
