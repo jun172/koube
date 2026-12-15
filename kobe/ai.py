@@ -516,9 +516,7 @@ SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析および
 入力の各投稿について、まず `is_kobe_issue` と `is_city_actionable` を厳格に判定してください。
 
 - **除外対象（is_kobe_issue: false）の場合**：
-  - `responsible_entity` は該当する機関名（`"兵庫県"` / `"国"` / `"民間・個人"`）があればそれを入れ、判定不能や単なるノイズの場合は `null` としてください。
-  - `responsible_bureau`、`responsible_unit`、`policy_lever`、`policy_domain`、`category` はすべて `null` とし、`is_city_actionable: false`、`is_valid: false`、`is_policy_usable: false`、`is_policy_complaint: false` を設定してください。
-  - `city_action_reason` / `kobe_issue_reason` には除外理由を35字以内の簡潔な日本語1文で記載してください。
+  無駄な推測を避けるため、`responsible_bureau`、`responsible_unit`、`policy_lever`、`policy_domain`、`category` はすべて `null` とし、`is_city_actionable: false`、`is_valid: false`、`is_policy_usable: false`、`is_policy_complaint: false` を設定してください。
 - **抽出対象（is_kobe_issue: true）の場合**：
   - `responsible_entity`：`"神戸市"`
   - `responsible_bureau`：上記組織一覧のキー名と完全一致する主担当局・機関名を1つ指定。
@@ -534,7 +532,7 @@ SYSTEM_PROMPT = f"""あなたは神戸市の政策企画・広聴分析および
   - `is_policy_complaint`：`sentiment_polarity == "negative"` かつ明確な不満・改善要望である場合のみ `true`
   - `policy_domain`：`制度` / `予算` / `行政サービス` / `公共事業`
   - `category`：`インフラ・防災` / `経済・物価` / `福祉・医療` / `政治・行政手続` / `その他`
-  - `city_action_reason` / `kobe_issue_reason`：35字以内の簡潔な日本語1文。
+  - `city_action_reason` / `kobe_issue_reason`：35字以内の簡潔な日本語1文（除外時はその理由を記載）。
 
 # 出力フォーマット
 解説や前置きは一切含めず、必ず以下のJSON配列形式のみで出力してください。入力テキスト（text）は含めないでください。
@@ -1397,6 +1395,22 @@ class IntegratedAnalysisEngine:
         except Exception as e:
             print(f"⚠️ 進捗コールバック通知エラー: {e}", flush=True)
 
+    def reanalyze_posts(
+        self,
+        limit: Optional[int] = None,
+        batch_size: int = DEFAULT_BATCH_SIZE,
+        skip_nl_filter: bool = False,
+        on_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ) -> Dict[str, Any]:
+        """既存分析済みの投稿も含めて AI 再分析を実行する"""
+        return self.analyze_and_classify_posts(
+            limit=limit,
+            batch_size=batch_size,
+            force_reanalyze=True,
+            skip_nl_filter=skip_nl_filter,
+            on_progress=on_progress,
+        )
+
     def analyze_and_classify_posts(
         self,
         limit: Optional[int] = None,
@@ -1404,7 +1418,7 @@ class IntegratedAnalysisEngine:
         force_reanalyze: bool = False,
         skip_nl_filter: bool = False,
         on_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
-    ):
+    ) -> Dict[str, Any]:
         """投稿文（post_text）のみを対象に分析し、対象シグナルを issue_catalog へ保存する"""
         run_start = time.perf_counter()
         processed_count = 0
@@ -1421,7 +1435,16 @@ class IntegratedAnalysisEngine:
             if not posts:
                 print("対象の sns_posts データがありません。", flush=True)
                 self._emit_progress(on_progress, "completed", 0, 0, 0, 0, 0, 0)
-                return
+                return {
+                    "status": "completed",
+                    "force_reanalyze": force_reanalyze,
+                    "processed_count": 0,
+                    "total_count": 0,
+                    "nl_passed_count": 0,
+                    "saved_complaint_count": 0,
+                    "excluded_count": 0,
+                    "spam_skipped_count": 0,
+                }
 
             safe_batch_size = max(1, int(batch_size))
             total_count = len(posts)
@@ -1741,6 +1764,16 @@ class IntegratedAnalysisEngine:
                 excluded_count,
                 spam_skipped_count,
             )
+            return {
+                "status": final_status,
+                "force_reanalyze": force_reanalyze,
+                "processed_count": processed_count,
+                "total_count": total_count,
+                "nl_passed_count": nl_passed_count,
+                "saved_complaint_count": saved_complaint_count,
+                "excluded_count": excluded_count,
+                "spam_skipped_count": spam_skipped_count,
+            }
 
         except Exception as e:
             print(f"統合処理中にエラーが発生しました: {e}", flush=True)
@@ -1754,6 +1787,17 @@ class IntegratedAnalysisEngine:
                 excluded_count,
                 spam_skipped_count,
             )
+            return {
+                "status": "error",
+                "force_reanalyze": force_reanalyze,
+                "processed_count": processed_count,
+                "total_count": total_count,
+                "nl_passed_count": nl_passed_count,
+                "saved_complaint_count": saved_complaint_count,
+                "excluded_count": excluded_count,
+                "spam_skipped_count": spam_skipped_count,
+                "error": str(e),
+            }
 
     def extract_policy_complaints(
         self,
@@ -2139,6 +2183,6 @@ class IntegratedAnalysisEngine:
 
 
 if __name__ == "__main__":
-    print("🧪 統合AI分析エンジン（投稿文のみ分析モード）を起動します...\n", flush=True)
+    print("🧪 統合AI分析エンジン（再分析モード）を起動します...\n", flush=True)
     engine = IntegratedAnalysisEngine()
-    engine.analyze_and_classify_posts(limit=None, force_reanalyze=True)
+    engine.reanalyze_posts(limit=None)
