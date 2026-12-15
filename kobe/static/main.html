@@ -186,37 +186,6 @@
             margin: 0;
         }
 
-        .welcome-subtitle {
-            font-size: 15px;
-            color: var(--text-muted);
-            margin: 0;
-            line-height: 1.6;
-        }
-
-        .welcome-quick-tips {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 8px;
-            margin-top: 6px;
-        }
-
-        .welcome-tip-chip {
-            font-size: 12px;
-            background: var(--bg-subtle);
-            border: 1px solid var(--border-color);
-            color: var(--text-body);
-            padding: 6px 12px;
-            border-radius: 999px;
-            cursor: pointer;
-            transition: border-color 0.15s, background-color 0.15s;
-        }
-        .welcome-tip-chip:hover {
-            border-color: var(--primary);
-            background: var(--primary-soft);
-            color: var(--primary);
-        }
-
         /* 分析カード */
         .analysis-card {
             background-color: var(--bg-surface);
@@ -263,16 +232,6 @@
             padding: 2px 8px;
             font-size: 12px;
             font-weight: 700;
-        }
-
-        .result-op-badge {
-            font-size: 11px;
-            font-weight: 800;
-            color: var(--teal);
-            background: var(--teal-soft);
-            border: 1px solid #99f6e4;
-            border-radius: 999px;
-            padding: 2px 9px;
         }
 
         .result-join-sep {
@@ -971,26 +930,12 @@
             background: #e2e8f0;
         }
 
-        .search-mode-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 8px;
-            max-width: 680px;
-            width: 100%;
-            font-size: 12px;
-            color: var(--text-muted);
-        }
-
-        .search-mode-toggle {
-            display: inline-flex;
-            align-items: center;
-            background: var(--bg-muted);
-            border: 1px solid var(--border-color);
-            border-radius: 999px;
-            padding: 2px;
-            gap: 2px;
+        .enter-confirm-hint {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: var(--primary);
+            min-height: 16px;
+            text-align: center;
         }
 
         .search-mode-btn {
@@ -1007,11 +952,6 @@
         .search-mode-btn.active {
             background: var(--primary);
             color: #ffffff;
-        }
-
-        .search-mode-hint {
-            font-size: 11.5px;
-            color: var(--text-muted);
         }
 
         mark.search-hl {
@@ -1075,27 +1015,10 @@
             <div id="mainDisplayArea">
                 <div class="welcome-container" id="welcomeView">
                     <h1 class="welcome-title">神戸市 SNS分析アシスタント</h1>
-                    <p class="welcome-subtitle">個人投稿を除外し、AND/OR検索と感情ゲージ操作で地域課題や住民の声を確認できます。</p>
-                    <div class="welcome-quick-tips">
-                        <button type="button" class="welcome-tip-chip" onclick="quickSearch('神戸市 道路')">AND例: 神戸市 道路</button>
-                        <button type="button" class="welcome-tip-chip" onclick="quickSearch('三宮 バス')">三宮 バス</button>
-                        <button type="button" class="welcome-tip-chip" onclick="quickSearch('不満')">不満</button>
-                    </div>
                 </div>
             </div>
 
             <div class="bottom-input-section">
-                <div class="search-mode-bar">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <span>検索条件:</span>
-                        <div class="search-mode-toggle" role="group" aria-label="検索条件モード">
-                            <button type="button" id="modeAndBtn" class="search-mode-btn active" onclick="setSearchMode('and')">AND（すべて含む）</button>
-                            <button type="button" id="modeOrBtn" class="search-mode-btn" onclick="setSearchMode('or')">OR（いずれか含む）</button>
-                        </div>
-                    </div>
-                    <span id="searchModeHint" class="search-mode-hint">スペース・読点区切りで複数語をすべて含む投稿を検索</span>
-                </div>
-
                 <div class="tag-container" id="tagContainer"></div>
 
                 <div class="search-container">
@@ -1107,6 +1030,7 @@
                         </svg>
                     </button>
                 </div>
+                <div id="enterConfirmHint" class="enter-confirm-hint" aria-live="polite"></div>
             </div>
         </main>
     </div>
@@ -1294,6 +1218,20 @@ let gaugeMaxScore = 1.0;
 let searchMode = 'and';
 let lastRawSearchPosts = [];
 
+const DOUBLE_ENTER_WINDOW_MS = 400;
+let lastEnterPressTime = 0;
+let enterHintTimer = null;
+
+function clearEnterPrompt() {
+    lastEnterPressTime = 0;
+    if (enterHintTimer) {
+        clearTimeout(enterHintTimer);
+        enterHintTimer = null;
+    }
+    const hintEl = document.getElementById('enterConfirmHint');
+    if (hintEl) hintEl.textContent = '';
+}
+
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
     return String(value)
@@ -1378,21 +1316,11 @@ function highlightTextHtml(rawText, queryStr = currentQueryTitle) {
 }
 
 function updateSearchModeUi() {
-    const andBtn = document.getElementById('modeAndBtn');
-    const orBtn = document.getElementById('modeOrBtn');
-    const hintEl = document.getElementById('searchModeHint');
     const inputEl = document.getElementById('searchInput');
-
-    if (andBtn) andBtn.classList.toggle('active', searchMode === 'and');
-    if (orBtn) orBtn.classList.toggle('active', searchMode === 'or');
-
-    if (searchMode === 'and') {
-        if (hintEl) hintEl.textContent = 'スペース・読点区切りで複数語をすべて含む投稿を検索';
-        if (inputEl) inputEl.placeholder = 'AND検索（例: 道路 三宮）...';
-    } else {
-        if (hintEl) hintEl.textContent = 'スペース・読点区切りでいずれかの語を含む投稿を検索';
-        if (inputEl) inputEl.placeholder = 'OR検索（例: 道路 三宮）...';
-    }
+    if (!inputEl) return;
+    inputEl.placeholder = searchMode === 'and'
+        ? 'AND検索（例: 道路 三宮）... ※Enter2回で検索'
+        : 'OR検索（例: 道路 三宮）... ※Enter2回で検索';
 }
 
 async function setSearchMode(newMode) {
@@ -1438,21 +1366,57 @@ window.onload = async function() {
 };
 
 function handleSearchKeyDown(event) {
-    if (event.key === 'Enter') {
-        event.preventDefault();
-        executeSearch();
+    if (event.key !== 'Enter') {
+        if (lastEnterPressTime > 0 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            clearEnterPrompt();
+        }
+        return;
     }
+
+    // 日本語変換（IME）確定のEnterは無視する
+    if (event.isComposing || event.keyCode === 229) {
+        return;
+    }
+
+    event.preventDefault();
+
+    const input = document.getElementById('searchInput');
+    if (!input || !input.value.trim()) {
+        clearEnterPrompt();
+        return;
+    }
+
+    const now = Date.now();
+    const isSecondTap = lastEnterPressTime > 0 && (now - lastEnterPressTime) <= DOUBLE_ENTER_WINDOW_MS;
+
+    if (isSecondTap) {
+        clearEnterPrompt();
+        executeSearch();
+        return;
+    }
+
+    lastEnterPressTime = now;
+    const hintEl = document.getElementById('enterConfirmHint');
+    if (hintEl) {
+        hintEl.textContent = 'もう一度Enterを押すと検索します';
+    }
+    if (enterHintTimer) clearTimeout(enterHintTimer);
+    enterHintTimer = setTimeout(() => {
+        clearEnterPrompt();
+    }, DOUBLE_ENTER_WINDOW_MS);
 }
 
 function quickSearch(queryText) {
     const input = document.getElementById('searchInput');
     if (input) {
+        clearEnterPrompt();
         input.value = queryText;
         executeSearch();
     }
 }
 
 async function executeSearch() {
+    clearEnterPrompt();
     if (isSearching) return;
 
     const input = document.getElementById('searchInput');
@@ -1575,6 +1539,7 @@ function removeTag(index) {
 function addTagToSearch(tag) {
     const input = document.getElementById('searchInput');
     if (input) {
+        clearEnterPrompt();
         input.value = tag;
         executeSearch();
     }
@@ -1814,7 +1779,6 @@ function refreshFilteredListView() {
         statsSlot.innerHTML = `
             <div class="observation-stats">
                 <div class="obs-chip">表示対象: <strong>${filtered.length}</strong> / ${baseCleanPosts.length}件</div>
-                <div class="obs-chip">個人投稿非表示: <strong>${excludedPersonalCount}</strong>件</div>
                 <div class="obs-chip">対象帯(-0.50〜-0.30): <strong>${zoneCnt}</strong>件</div>
                 <div class="obs-chip">平均スコア: <strong>${avgScoreText}</strong></div>
                 <div class="obs-chip">CSV反応あり: <strong>${csvHitPostsCnt}</strong>件</div>
@@ -2015,18 +1979,13 @@ async function stopAiAnalysis() {
 }
 
 function startNewSearch() {
+    clearEnterPrompt();
     const displayArea = document.getElementById('mainDisplayArea');
     if (displayArea) {
         displayArea.style.justifyContent = 'center';
         displayArea.innerHTML = `
             <div class="welcome-container" id="welcomeView">
                 <h1 class="welcome-title">神戸市 SNS分析アシスタント</h1>
-                <p class="welcome-subtitle">個人投稿を除外し、AND/OR検索と感情ゲージ操作で地域課題や住民の声を確認できます。</p>
-                <div class="welcome-quick-tips">
-                    <button type="button" class="welcome-tip-chip" onclick="quickSearch('神戸市 道路')">AND例: 神戸市 道路</button>
-                    <button type="button" class="welcome-tip-chip" onclick="quickSearch('三宮 バス')">三宮 バス</button>
-                    <button type="button" class="welcome-tip-chip" onclick="quickSearch('不満')">不満</button>
-                </div>
             </div>
         `;
     }
@@ -2070,13 +2029,8 @@ function renderPostsContainer(queryTitle, posts, currentTab = 'all', historyId =
         <div class="analysis-card" style="width: 100%; box-sizing: border-box;">
             <div class="result-query-banner">
                 <div class="result-query-left">
-                    <span class="result-op-badge">${searchMode.toUpperCase()}検索</span>
                     <span>条件:</span>
                     ${termBadgesHtml}
-                </div>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="search-mode-btn ${searchMode === 'and' ? 'active' : ''}" onclick="setSearchMode('and')">AND</button>
-                    <button type="button" class="search-mode-btn ${searchMode === 'or' ? 'active' : ''}" onclick="setSearchMode('or')">OR</button>
                 </div>
             </div>
 
