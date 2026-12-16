@@ -1,11 +1,13 @@
 import os
+import re
 import time
-from pathlib import Path
-import requests
 from datetime import datetime, timezone
-from typing import List, Tuple, Optional
-from dotenv import load_dotenv
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
 import pandas as pd
+import requests
+from dotenv import load_dotenv
 
 from database import insert_sns_post
 from stop_flag import is_x_stop_requested, reset_stop_x
@@ -18,6 +20,18 @@ SEARCH_ENDPOINT = "https://api.x.com/2/tweets/search/all"
 TWEET_FIELDS = "created_at,public_metrics,author_id,note_tweet"
 MAX_COLLECT_LIMIT = 100
 
+POST_TEXT_COLUMN_CANDIDATES = (
+    "post_text",
+    "text",
+    "tweet_text",
+    "content",
+    "body",
+    "本文",
+    "ツイート本文",
+    "投稿内容",
+    "ツイート",
+)
+
 
 class KobeMultiCSVAnalyzer:
     def __init__(
@@ -28,6 +42,7 @@ class KobeMultiCSVAnalyzer:
         master_csv: str = "kobe_keywords_master.csv",
         life_csv: str = "kobe_life_keywords.csv",
         youth_csv: str = "kobe_youth_sentiment_keywords.csv",
+        exclude_csv: str = "exclude_keywords.csv",
     ):
         if not X_API_BEARER_TOKEN:
             print("⚠️ 警告: X_API_BEARER_TOKEN が設定されていません。.env や環境変数を確認してください。")
@@ -41,16 +56,25 @@ class KobeMultiCSVAnalyzer:
         self.towns = self._load_csv_column(self._resolve_csv_path(kobe_csv), "town")
         self.stations = self._load_stations_csv(self._resolve_csv_path(stations_csv))
 
-        _, self.negative_keywords = self._load_sentiments(self._resolve_csv_path(sentiment_csv))
+        self.positive_keywords, self.negative_keywords = self._load_sentiments(
+            self._resolve_csv_path(sentiment_csv)
+        )
 
         self.master_keywords = self._load_general_csv(self._resolve_csv_path(master_csv))
         self.life_keywords = self._load_general_csv(self._resolve_csv_path(life_csv))
         self.youth_keywords = self._load_general_csv(self._resolve_csv_path(youth_csv))
+        self.exclude_keywords = self._load_general_csv(self._resolve_csv_path(exclude_csv))
 
         print("📌 CSVロード完了:")
         print(f"  - 行政区: {len(self.cities)}件 / 町名: {len(self.towns)}件 / 駅名: {len(self.stations)}件")
-        print(f"  - ネガティブ: {len(self.negative_keywords)}件 / マスター: {len(self.master_keywords)}件")
-        print(f"  - ライフ関連: {len(self.life_keywords)}件 / 若者向け: {len(self.youth_keywords)}件")
+        print(
+            f"  - ポジティブ: {len(self.positive_keywords)}件 / ネガティブ: {len(self.negative_keywords)}件 / "
+            f"マスター: {len(self.master_keywords)}件"
+        )
+        print(
+            f"  - ライフ関連: {len(self.life_keywords)}件 / 若者向け: {len(self.youth_keywords)}件 / "
+            f"除外キーワード: {len(self.exclude_keywords)}件"
+        )
 
     def _clamp_target_total(self, target_total: int) -> int:
         try:
@@ -65,69 +89,285 @@ class KobeMultiCSVAnalyzer:
             return p
         return BASE_DIR / p
 
+    def _read_dataframe_auto_encoding(self, path: Path, header: Optional[int] = 0) -> pd.DataFrame:
+        if not path.exists():
+            raise FileNotFoundError(f"CSVファイルが見つかりません: {path}")
+
+        raw_bytes = path.read_bytes()
+        if not raw_bytes.strip():
+            raise ValueError(f"CSVファイルが空です: {path}")
+
+        last_err: Optional[Exception] = None
+        for enc in ("utf-8-sig", "utf-8", "cp932", "shift_jis"):
+            try:
+                df = pd.read_csv(
+                    path,
+                    header=header,
+                    encoding=enc,
+                    dtype=str,
+                    keep_default_na=False,
+                )
+                if len(df.columns) > 0:
+                    return df
+            except Exception as e:
+                last_err = e
+
+        raise ValueError(f"CSVの読み込みに失敗しました ({path}): {last_err}")
+
     def _load_csv_column(self, path: Path, col_name: str) -> List[str]:
         items: List[str] = []
         try:
-            df = pd.read_csv(path)
+            df = self._read_dataframe_auto_encoding(path, header=0)
+            df.columns = pd.Index([str(c).strip() for c in df.columns])
             if col_name in df.columns:
-                for _, row in df.iterrows():
-                    val = str(row.get(col_name, "")).strip()
-                    if val and val.lower() != "nan" and "以下に掲載がない場合" not in val:
-                        if val not in ["神戸", "神戸市"] and val not in items:
-                            items.append(val)
-        except Exception:
-            pass
+                for val in df[col_name]:
+                    s = str(val).strip()
+                    if s and s.lower() != "nan" and "以下に掲載がない場合" not in s:
+                        if s not in ["神戸", "神戸市"] and s not in items:
+                            items.append(s)
+        except Exception as e:
+            print(f"⚠️ CSV列読み込みエラー ({path} / {col_name}): {e}")
         return items
 
     def _load_stations_csv(self, path: Path) -> List[str]:
-        """ヘッダーのない駅名CSVを安全に読み込む"""
+        """ヘッダーあり・なし両対応で駅名CSVを安全に読み込む"""
         items: List[str] = []
         try:
-            df = pd.read_csv(path, header=None)
+            df = self._read_dataframe_auto_encoding(path, header=None)
             target_col = df.columns[0]
-            for _, row in df.iterrows():
-                val = str(row.get(target_col, "")).strip()
-                if val and val.lower() != "nan" and val != "station_name" and val not in items:
-                    items.append(val)
-        except Exception:
-            pass
+            for val in df[target_col]:
+                s = str(val).strip()
+                if s and s.lower() != "nan" and s.lower() != "station_name" and s not in items:
+                    items.append(s)
+        except Exception as e:
+            print(f"⚠️ 駅名CSV読み込みエラー ({path}): {e}")
         return items
 
     def _load_sentiments(self, path: Path) -> Tuple[List[str], List[str]]:
         pos: List[str] = []
         neg: List[str] = []
         try:
-            df = pd.read_csv(path)
+            df = self._read_dataframe_auto_encoding(path, header=0)
+            df.columns = pd.Index([str(c).strip() for c in df.columns])
+            if "positive_keyword" in df.columns:
+                pos = [
+                    str(x).strip()
+                    for x in df["positive_keyword"]
+                    if str(x).strip() and str(x).strip().lower() != "nan"
+                ]
             if "negative_keyword" in df.columns:
                 neg = [
                     str(x).strip()
-                    for x in df["negative_keyword"].dropna()
+                    for x in df["negative_keyword"]
                     if str(x).strip() and str(x).strip().lower() != "nan"
                 ]
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"⚠️ 感情CSV読み込みエラー ({path}): {e}")
         return pos, neg
 
     def _load_general_csv(self, path: Path) -> List[str]:
         items: List[str] = []
         try:
-            df = pd.read_csv(path)
+            df = self._read_dataframe_auto_encoding(path, header=0)
+            df.columns = pd.Index([str(c).strip() for c in df.columns])
             target_col = None
-            for col in df.columns:
-                if any(k in col.lower() for k in ["keyword", "name", "text", "word", "term"]):
+            for col in list(df.columns):
+                c_str = str(col)
+                if any(k in c_str.lower() for k in ["keyword", "name", "text", "word", "term"]):
                     target_col = col
                     break
-            if not target_col and len(df.columns) > 0:
+            if target_col is None and len(df.columns) > 0:
                 target_col = df.columns[0]
 
-            if target_col:
-                for val in df[target_col].dropna():
+            if target_col is not None:
+                for val in df[target_col]:
                     s = str(val).strip()
                     if s and s.lower() != "nan" and s not in items:
                         items.append(s)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"⚠️ 一般キーワードCSV読み込みエラー ({path}): {e}")
         return items
+
+    # =========================================================================
+    # 投稿CSVの読み込み & OR / AND 別々取得メソッド
+    # =========================================================================
+
+    def _resolve_post_text_column(
+        self, columns: Sequence[Any], explicit_col: Optional[str] = None
+    ) -> str:
+        col_list = [str(c).strip() for c in columns]
+
+        if explicit_col:
+            if explicit_col in col_list:
+                return explicit_col
+            raise KeyError(
+                f"指定された投稿本文列 '{explicit_col}' がCSVに存在しません。利用可能列: {col_list}"
+            )
+
+        col_map_lower = {c.lower(): c for c in col_list}
+        for cand in POST_TEXT_COLUMN_CANDIDATES:
+            if cand.lower() in col_map_lower:
+                return col_map_lower[cand.lower()]
+
+        for c_str in col_list:
+            if any(token in c_str.lower() for token in ("text", "tweet", "body", "content", "本文", "投稿")):
+                return c_str
+
+        raise ValueError(f"投稿本文の列を特定できませんでした。CSVの列一覧: {col_list}")
+
+    def load_posts_csv(
+        self,
+        csv_path: Union[str, Path],
+        text_column: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """X投稿CSVを確実に読み込み、本文列を正規化したDataFrameを返す"""
+        resolved_path = self._resolve_csv_path(str(csv_path))
+        df = self._read_dataframe_auto_encoding(resolved_path, header=0)
+        df.columns = pd.Index([str(c).strip() for c in df.columns])
+
+        target_col = self._resolve_post_text_column(list(df.columns), explicit_col=text_column)
+        text_series = pd.Series(df[target_col], index=df.index, dtype="string").fillna("").str.strip()
+
+        df = df.copy()
+        df["_text"] = text_series
+        df = df[df["_text"] != ""].copy()
+        df["_text_lower"] = df["_text"].str.lower()
+        df.reset_index(drop=True, inplace=True)
+        return df
+
+    @staticmethod
+    def _normalize_search_keywords(keywords: Union[str, Sequence[str]]) -> List[str]:
+        if isinstance(keywords, str):
+            raw_tokens = re.split(r"[\s,、， ]+", keywords.strip())
+        else:
+            raw_tokens = []
+            for item in keywords:
+                if item is None:
+                    continue
+                raw_tokens.extend(re.split(r"[\s,、， ]+", str(item).strip()))
+
+        cleaned: List[str] = []
+        seen = set()
+        for token in raw_tokens:
+            t = token.strip()
+            if t and t not in seen:
+                seen.add(t)
+                cleaned.append(t)
+        return cleaned
+
+    def _apply_exclude_filter(
+        self,
+        df: pd.DataFrame,
+        case_sensitive: bool = False,
+        extra_excludes: Optional[Sequence[str]] = None,
+    ) -> pd.Series:
+        excludes = list(self.exclude_keywords)
+        if extra_excludes:
+            excludes.extend(self._normalize_search_keywords(extra_excludes))
+
+        if not excludes:
+            return pd.Series(True, index=df.index)
+
+        if case_sensitive:
+            series = df["_text"]
+            target_ex = excludes
+        else:
+            series = df["_text_lower"]
+            target_ex = [ex.lower() for ex in excludes]
+
+        keep_mask = pd.Series(True, index=df.index)
+        for ex in target_ex:
+            if ex:
+                keep_mask = keep_mask & (~series.str.contains(ex, regex=False))
+        return keep_mask
+
+    @staticmethod
+    def _dataframe_to_records(matched_df: pd.DataFrame) -> List[Dict[str, Any]]:
+        records: List[Dict[str, Any]] = []
+        base_cols = [c for c in matched_df.columns if not str(c).startswith("_")]
+        for _, row in matched_df.iterrows():
+            item: Dict[str, Any] = {col: row[col] for col in base_cols}
+            item["post_text"] = row["_text"]
+            records.append(item)
+        return records
+
+    def fetch_posts_or_from_csv(
+        self,
+        csv_path: Union[str, Path],
+        keywords: Union[str, Sequence[str]],
+        text_column: Optional[str] = None,
+        case_sensitive: bool = False,
+        apply_exclude: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """
+        【OR条件】指定キーワードの「いずれか1つ以上」を含む投稿をCSVから取得する。
+        """
+        kw_list = self._normalize_search_keywords(keywords)
+        if not kw_list:
+            return []
+
+        df = self.load_posts_csv(csv_path, text_column=text_column)
+        if df.empty:
+            return []
+
+        if case_sensitive:
+            series = df["_text"]
+            target_kws = kw_list
+        else:
+            series = df["_text_lower"]
+            target_kws = [k.lower() for k in kw_list]
+
+        or_mask = pd.Series(False, index=df.index)
+        for kw in target_kws:
+            or_mask = or_mask | series.str.contains(kw, regex=False)
+
+        if apply_exclude:
+            or_mask = or_mask & self._apply_exclude_filter(df, case_sensitive=case_sensitive)
+
+        results = self._dataframe_to_records(df[or_mask])
+        print(f"🔎 [CSV OR取得] キーワード={kw_list} -> {len(results)}件ヒット")
+        return results
+
+    def fetch_posts_and_from_csv(
+        self,
+        csv_path: Union[str, Path],
+        keywords: Union[str, Sequence[str]],
+        text_column: Optional[str] = None,
+        case_sensitive: bool = False,
+        apply_exclude: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """
+        【AND条件】指定キーワードの「すべて」を含む投稿をCSVから取得する。
+        """
+        kw_list = self._normalize_search_keywords(keywords)
+        if not kw_list:
+            return []
+
+        df = self.load_posts_csv(csv_path, text_column=text_column)
+        if df.empty:
+            return []
+
+        if case_sensitive:
+            series = df["_text"]
+            target_kws = kw_list
+        else:
+            series = df["_text_lower"]
+            target_kws = [k.lower() for k in kw_list]
+
+        and_mask = pd.Series(True, index=df.index)
+        for kw in target_kws:
+            and_mask = and_mask & series.str.contains(kw, regex=False)
+
+        if apply_exclude:
+            and_mask = and_mask & self._apply_exclude_filter(df, case_sensitive=case_sensitive)
+
+        results = self._dataframe_to_records(df[and_mask])
+        print(f"🔎 [CSV AND取得] キーワード={kw_list} -> {len(results)}件ヒット")
+        return results
+
+    # =========================================================================
+    # X Search API v2 収集・Supabase保存処理
+    # =========================================================================
 
     def _extract_tweet_text(self, tweet: dict) -> str:
         """長文投稿（note_tweet）があれば全文を優先取得し、なければ通常のtextを返す"""

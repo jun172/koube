@@ -1190,6 +1190,27 @@ class IntegratedAnalysisEngine:
             print(f"⚠️ 既分析ID取得エラー（全件にフォールバックします）: {e}", flush=True)
         return analyzed_ids
 
+    def _clear_issue_catalog_for_reanalysis(self, posts: List[Dict[str, Any]]) -> None:
+        """再分析時に古い issue_catalog レコードを削除して最新判定のみ残す"""
+        original_post_ids = [
+            str(p.get("original_post_id")).strip()
+            for p in posts
+            if isinstance(p, dict) and p.get("original_post_id") is not None and str(p.get("original_post_id")).strip()
+        ]
+        try:
+            if original_post_ids:
+                chunk_size = 200
+                for i in range(0, len(original_post_ids), chunk_size):
+                    chunk = original_post_ids[i : i + chunk_size]
+                    self.supabase.table("issue_catalog").delete().in_(
+                        "original_post_id", chunk
+                    ).execute()
+            else:
+                self.supabase.table("issue_catalog").delete().neq("id", 0).execute()
+            print("🧹 再分析前の issue_catalog 整理を完了しました。", flush=True)
+        except Exception as e:
+            print(f"⚠️ issue_catalog 事前クリアをスキップしました: {e}", flush=True)
+
     def _fetch_target_posts(
         self,
         limit: Optional[int] = None,
@@ -1245,7 +1266,11 @@ class IntegratedAnalysisEngine:
         sentiment = sentiment_response.document_sentiment
         return float(sentiment.score), float(sentiment.magnitude)
 
-    def _classify_batch_with_gemini(self, batch_posts: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    def _classify_batch_with_gemini(
+        self,
+        batch_posts: List[Dict[str, Any]],
+        batch_label: str = "",
+    ) -> Dict[str, Dict[str, Any]]:
         """投稿文（text）のみを Gemini API に渡して判定する"""
         input_data = [
             {
@@ -1255,6 +1280,9 @@ class IntegratedAnalysisEngine:
             for post in batch_posts
         ]
         input_text_json = json.dumps(input_data, ensure_ascii=False, separators=(",", ":"))
+        prefix = f"[{batch_label}] " if batch_label else ""
+        t0 = time.perf_counter()
+        print(f"🤖 {prefix}Gemini判定開始 ({len(input_data)}件, model={GEMINI_MODEL})...", flush=True)
 
         response_gemini = genai_client.models.generate_content(
             model=GEMINI_MODEL,
@@ -1269,6 +1297,8 @@ class IntegratedAnalysisEngine:
                 temperature=0.1,
             ),
         )
+        elapsed = time.perf_counter() - t0
+        print(f"✅ {prefix}Gemini応答完了 ({elapsed:.2f}s)", flush=True)
 
         response_text = response_gemini.text if response_gemini.text else "[]"
         try:
@@ -1321,7 +1351,7 @@ class IntegratedAnalysisEngine:
             }
 
         score, _ = self._analyze_sentiment_with_nl(clean_text)
-        gemini_map = self._classify_batch_with_gemini([{"id": "single", "post_text": clean_text}])
+        gemini_map = self._classify_batch_with_gemini([{"id": "single", "post_text": clean_text}], batch_label="single")
         info = gemini_map.get("single", {})
 
         entity = str(info.get("responsible_entity") or "判定不能").strip()
@@ -1445,6 +1475,9 @@ class IntegratedAnalysisEngine:
                     "spam_skipped_count": 0,
                 }
 
+            if force_reanalyze:
+                self._clear_issue_catalog_for_reanalysis(posts)
+
             safe_batch_size = max(1, int(batch_size))
             total_count = len(posts)
             total_batches = (total_count + safe_batch_size - 1) // safe_batch_size
@@ -1551,7 +1584,10 @@ class IntegratedAnalysisEngine:
                     break
 
                 if candidates_for_gemini:
-                    gemini_map = self._classify_batch_with_gemini(candidates_for_gemini)
+                    gemini_map = self._classify_batch_with_gemini(
+                        candidates_for_gemini,
+                        batch_label=f"batch {batch_idx + 1}/{total_batches}",
+                    )
                     ml_map: Dict[str, Dict[str, Any]] = {}
                     if self.ml_classifier is not None:
                         try:
@@ -1560,7 +1596,8 @@ class IntegratedAnalysisEngine:
                             )
                             for p_item, m_item in zip(candidates_for_gemini, ml_preds):
                                 ml_map[str(p_item.get("id"))] = m_item
-                        except Exception:
+                        except Exception as ml_err:
+                            print(f"⚠️ ML推論をスキップしました: {ml_err}", flush=True)
                             ml_map = {}
 
                     for post in candidates_for_gemini:
@@ -1862,6 +1899,17 @@ class IntegratedAnalysisEngine:
                 for valid_b in VALID_KOBE_BUREAUS:
                     if valid_b in post_body:
                         matched_bureau = valid_b
+                        break
+
+                candidate_bureaus = [matched_bureau] if matched_bureau else list(VALID_KOBE_BUREAUS)
+                for b_name in candidate_bureaus:
+                    for u_name in KOBE_ORG_STRUCTURE.get(b_name, []):
+                        if u_name in post_body:
+                            matched_unit = u_name
+                            if matched_bureau is None:
+                                matched_bureau = b_name
+                            break
+                    if matched_unit:
                         break
 
                 if target_bureau and matched_bureau != target_bureau:
