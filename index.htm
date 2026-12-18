@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unmute City | 神戸市SNS分析アシスタント・課題カタログ紹介</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* ベースタイポグラフィとスムーススクロールの設定 */
+    html {
+      scroll-behavior: smooth;
+      font-family: "Inter", "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* 細かなスクロールバーの整形 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* 感情スコアゲージのグラデーションバー */
+    .sentiment-track {
+      background: linear-gradient(
+        90deg,
+        #ef4444 0%,
+        #f87171 42.5%,
+        #94a3b8 42.5%,
+        #94a3b8 50%,
+        #22c55e 50%,
+        #15803d 100%
+      );
+    }
+
+    /* 建設的不満ゾーン（-0.50 〜 -0.30）のハイライト枠 */
+    .constructive-zone-highlight {
+      background: rgba(245, 158, 11, 0.28);
+      border-left: 2px dashed #b45309;
+      border-right: 2px dashed #b45309;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-100 selection:text-blue-900">
+  <!-- ナビゲーションヘッダー -->
+  <header class="sticky top-0 z-40 w-full backdrop-blur-md bg-white/90 border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="#top" class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-700 via-blue-600 to-teal-600 flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">
+          UC
+        </div>
+        <div class="truncate">
+          <span class="font-extrabold text-slate-900 tracking-tight text-base sm:text-lg">Unmute City</span>
+          <span class="hidden md:inline-block ml-2 text-xs font-medium text-slate-500 border-l border-slate-300 pl-2">
+            神戸市SNS分析アシスタント
+          </span>
+        </div>
+      </a>
+
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
+        <a href="#background" class="hover:text-blue-700 transition-colors">背景・課題</a>
+        <a href="#mechanism" class="hover:text-blue-700 transition-colors">仕組み・フロー</a>
+        <a href="#features" class="hover:text-blue-700 transition-colors">主な機能</a>
+        <a href="#environment" class="hover:text-blue-700 transition-colors">開発環境・コスト</a>
+      </nav>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <a
+          href="#demo-simulator"
+          class="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
+        >
+          判定・ゲージ体験
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- 1. ヒーロー＆プロジェクト概要 -->
+    <section class="relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-blue-950 text-white pt-14 pb-20 sm:pt-20 sm:pb-24">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div class="lg:col-span-7 space-y-6">
+            <div class="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-blue-200">
+              <span>神戸市企画調整局調整課 共同案件</span>
+              <span class="text-white/40">/</span>
+              <span>神戸電子専門学校 AIアプリケーションコース Team Echo</span>
+            </div>
+
+            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.2]">
+              日常のSNSシグナルを
+              <span class="block text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-200 to-teal-300 mt-1">
+                神戸市の「課題カタログ」へ
+              </span>
+            </h1>
+
+            <p class="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl">
+              <strong class="text-white">Unmute City</strong> は、議論の場へ足を運ばせることなく、普段のSNS投稿からノイズや無関係な話題を厳格に取り除き、
+              2026年10月現在の神戸市組織（局・部・課・事業所・支所）と施策レバーに紐づく
+              <strong class="text-sky-200">「行政がすぐ調査・検討できる初期シグナル」</strong>へと精製するシステムです。
+            </p>
+
+            <div class="flex flex-wrap gap-3 pt-1">
+              <a
+                href="#mechanism"
+                class="px-5 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-sm transition-colors shadow-md"
+              >
+                5段階の精製パイプラインを見る
+              </a>
+              <a
+                href="#environment"
+                class="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-semibold text-sm transition-colors"
+              >
+                開発環境・技術スタックを確認
+              </a>
+            </div>
+
+            <!-- 重要な前提注記（コード・API仕様に基づく明示） -->
+            <div class="p-4 rounded-2xl bg-amber-400/10 border border-amber-300/30 text-amber-100 text-xs sm:text-sm leading-relaxed">
+              <div class="font-bold text-amber-300 mb-1 flex items-center gap-2">
+                <span>重要注記（サンプリングと位置づけ）</span>
+              </div>
+              <p>
+                本システムが抽出するデータは、SNS投稿から抽出された<strong class="text-white">初期シグナル（精製フィルター結果）</strong>であり、
+                サイレントマジョリティを含む全市民の世論比率や統計的調査結果を直接示すものではありません。行政の初期トリアージ・仮説立案を支援する補助基盤として位置づけています。
+              </p>
+            </div>
+          </div>
+
+          <!-- 右カラム：プロジェクトサマリーカード -->
+          <div class="lg:col-span-5">
+            <div class="rounded-3xl bg-white/5 backdrop-blur-md border border-white/15 p-6 sm:p-7 shadow-2xl space-y-5">
+              <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-sky-300">Project Profile</div>
+                  <div class="text-lg font-extrabold text-white mt-0.5">市民課題の抽出と市民実装</div>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-teal-500/20 border border-teal-400/30 text-teal-200 text-xs font-bold">
+                  2026-10 組織準拠
+                </span>
+              </div>
+
+              <dl class="space-y-3.5 text-xs sm:text-sm">
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-1">
+                  <dt class="text-slate-400 font-medium">開発チーム</dt>
+                  <dd class="text-white font-semibold sm:text-right">Team Echo（神戸電子専門学校 AIアプリケーションコース）</dd>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-1">
+                  <dt class="text-slate-400 font-medium">メンバー</dt>
+                  <dd class="text-slate-200 sm:text-right">仲井 純 / 小池 壌 / 稲生 拓人 / ミャッミン / 田畑 大地</dd>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-1">
+                  <dt class="text-slate-400 font-medium">連携先</dt>
+                  <dd class="text-slate-200 sm:text-right">神戸市 企画調整局 調整課（共同案件）</dd>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-1">
+                  <dt class="text-slate-400 font-medium">検索・抽出条件</dt>
+                  <dd class="text-sky-200 font-bold sm:text-right">AND条件固定・ノイズ厳格除外</dd>
+                </div>
+              </dl>
+
+              <div class="grid grid-cols-3 gap-3 pt-2 border-t border-white/10 text-center">
+                <div class="p-3 rounded-2xl bg-white/5">
+                  <div class="text-xl sm:text-2xl font-extrabold text-sky-300">27</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">神戸市 局・室・区・委員会</div>
+                </div>
+                <div class="p-3 rounded-2xl bg-white/5">
+                  <div class="text-xl sm:text-2xl font-extrabold text-teal-300">5</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">施策レバー分類</div>
+                </div>
+                <div class="p-3 rounded-2xl bg-white/5">
+                  <div class="text-xl sm:text-2xl font-extrabold text-amber-300">-0.5〜-0.3</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">建設的不満ゾーン目安</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 背景・構造的課題（ノイジーマイノリティ vs サイレントマジョリティ & 過去事例の限界） -->
+    <section id="background" class="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-blue-700 mb-2">01 / Background &amp; Problem</div>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          なぜ「声なき多数派」の気づきは行政に届きにくいのか
+        </h2>
+        <p class="text-slate-600 mt-3 text-sm sm:text-base leading-relaxed">
+          従来の広聴や専用議論アプリでは、発言コストや心理的ハードルが高く、日常の小さな不便や改善のヒントが埋もれやすい構造がありました。
+        </p>
+      </div>
+
+      <!-- 10% vs 90% 構造比較 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <div class="rounded-2xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <span class="px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-extrabold">
+              ノイジーマイノリティ（声高な少数派）
+            </span>
+            <span class="text-2xl font-extrabold text-rose-600">約10%</span>
+          </div>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            公の場やSNSで強い意見・不満・主張を積極的に発信する層。声の大きさが目立つ一方で、地域や世代全体の暮らしの実感と偏りが生じ、政策の優先順位が歪むリスクがあります。
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-white border border-blue-200 p-6 sm:p-7 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-extrabold">
+              サイレントマジョリティ（声なき多数派）
+            </span>
+            <span class="text-2xl font-extrabold text-blue-700">約90%</span>
+          </div>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            日常の生活動線の中で「少し不便」「危険かも」「良くなった」と感じていても、公的な議論の場や意見箱には出てこない層。ここにある具体的体験を丁寧に拾うことが、現実的な改善につながります。
+          </p>
+        </div>
+      </div>
+
+      <!-- 過去事例（D-agree）の課題と Unmute City のアプローチ -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="rounded-2xl bg-slate-100/90 border border-slate-200 p-6 sm:p-7">
+          <div class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Past Case Study</div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mb-4">
+            専用議論アプリ（D-agree等）で見られた3つの壁
+          </h3>
+          <ul class="space-y-3.5 text-sm text-slate-700">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <div>
+                <strong class="text-slate-900">専用プラットフォームの強制：</strong>
+                日常的に使わない外部アプリや特設サイトへ移動する物理的・習慣的ハードル。
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+              <div>
+                <strong class="text-slate-900">議論文化の欠如：</strong>
+                「意見の対立」を対人攻撃と捉えやすく、公の場での賛否表明を避ける心理的抵抗。
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+              <div>
+                <strong class="text-slate-900">高コストの対話：</strong>
+                論点を整理して意見を投稿・議論することに多大な時間と精神的エネルギーが必要になる点。
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="rounded-2xl bg-gradient-to-br from-blue-50 to-teal-50/70 border border-blue-200/80 p-6 sm:p-7">
+          <div class="text-xs font-bold text-teal-800 uppercase tracking-wider mb-1">Unmute City Approach</div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mb-4">
+            市民負荷ゼロ・議論の撤廃と多世代循環
+          </h3>
+          <ul class="space-y-3.5 text-sm text-slate-700">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-lg bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">✓</span>
+              <div>
+                <strong class="text-slate-900">普段のSNS利用を維持：</strong>
+                市民に新しいアプリ導入や激しい議論を強要せず、日常の投稿や「いいね（共感）」を起点にシグナルを捕捉。
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-lg bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">✓</span>
+              <div>
+                <strong class="text-slate-900">ノイズを削ぎ落とした課題カタログ化：</strong>
+                スパム・ニュース見出し・野次・単なる感想や日記を排除し、神戸市所管の具体的事象だけを整理。
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-lg bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">✓</span>
+              <div>
+                <strong class="text-slate-900">シニア層（65歳以上）へのタッチ接点構想：</strong>
+                抽出した課題を病院や介護施設などの街頭ディスプレイで直感的な「街の◯×クイズ」へつなげ、全世代へ循環させる構想。
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 仕組み・処理フロー（インタラクティブ 5ステップ・パイプライン） -->
+    <section id="mechanism" class="py-16 sm:py-20 bg-white border-y border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-10">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-teal-700 mb-2">02 / Architecture &amp; Mechanism</div>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+            生投稿から「課題カタログ」へ精製する5段階の仕組み
+          </h2>
+          <p class="text-slate-600 mt-3 text-sm sm:text-base leading-relaxed">
+            各ステップをクリックすると、実際の実装（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">x.py</code>・<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">ai.py</code>・<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.py</code>・<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.html</code>）における処理ロジックと入出力を確認できます。
+          </p>
+        </div>
+
+        <!-- ステップ選択ボタン群 -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-8" role="tablist" aria-label="処理パイプラインのステップ">
+          <button
+            type="button"
+            data-step-btn="0"
+            onclick="selectPipelineStep(0)"
+            class="pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-blue-700 text-white border-blue-700 shadow-sm"
+          >
+            <div class="text-[11px] font-bold opacity-80">STEP 01</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">CSVマスタ＆クエリ</div>
+          </button>
+
+          <button
+            type="button"
+            data-step-btn="1"
+            onclick="selectPipelineStep(1)"
+            class="pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300"
+          >
+            <div class="text-[11px] font-bold text-slate-400">STEP 02</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">X収集＆DB保存</div>
+          </button>
+
+          <button
+            type="button"
+            data-step-btn="2"
+            onclick="selectPipelineStep(2)"
+            class="pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300"
+          >
+            <div class="text-[11px] font-bold text-slate-400">STEP 03</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">ノイズ除去＆感情分析</div>
+          </button>
+
+          <button
+            type="button"
+            data-step-btn="3"
+            onclick="selectPipelineStep(3)"
+            class="pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300"
+          >
+            <div class="text-[11px] font-bold text-slate-400">STEP 04</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">Gemini組織＆ML優先度</div>
+          </button>
+
+          <button
+            type="button"
+            data-step-btn="4"
+            onclick="selectPipelineStep(4)"
+            class="pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300 col-span-2 sm:col-span-1"
+          >
+            <div class="text-[11px] font-bold text-slate-400">STEP 05</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">カタログ＆AND検索</div>
+          </button>
+        </div>
+
+        <!-- 選択ステップの詳細カード -->
+        <div id="pipelineDetailCard" class="rounded-3xl bg-slate-50 border border-slate-200 p-6 sm:p-8 shadow-sm">
+          <!-- JavaScriptで動的に描画 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 主な機能 -->
+    <section id="features" class="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-blue-700 mb-2">03 / Key Features</div>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          現場の調査・政策検討を支える4つの機能群
+        </h2>
+        <p class="text-slate-600 mt-3 text-sm sm:text-base leading-relaxed">
+          単なるキーワード検索や感情の集計にとどまらず、担当部署の特定、重複・ノイズの排除、優先度付け、可視化フィルタまでを一貫して備えています。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- 機能1 -->
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 font-extrabold text-sm flex items-center justify-center mb-4">
+              F1
+            </div>
+            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mb-2">
+              マルチCSV辞書 × タグ指定のXデータ収集・停止制御
+            </h3>
+            <p class="text-sm text-slate-600 leading-relaxed mb-4">
+              神戸市の行政区・町名・駅名、ポジティブ/ネガティブ語、生活課題語、若者表現、除外ワードのCSV群を自動エンコーディング判定で読み込みます。指定タグ（最大100件上限）での収集、レート制限（429）時の待機監視、即時停止フラグ（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">stop_flag.py</code>）に対応します。
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 pt-3 border-t border-slate-100 text-[11px] font-semibold text-slate-600">
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">X Search API v2</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">note_tweet全文対応</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">収集・停止API</span>
+          </div>
+        </article>
+
+        <!-- 機能2 -->
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 font-extrabold text-sm flex items-center justify-center mb-4">
+              F2
+            </div>
+            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mb-2">
+              厳格ノイズ除去 ＆ 2026年10月神戸市組織ルーティング
+            </h3>
+            <p class="text-sm text-slate-600 leading-relaxed mb-4">
+              スパム・広告・ニュース見出し・野次・単なる感想/日記・バス運用ログなどを事前除外した上で、Geminiの構造化判定により「神戸市・兵庫県・国・民間/個人」を仕分け。27の局・室・区役所・委員会と部・課・事業所へ紐づけ、5つの<strong class="text-slate-800">施策レバー</strong>へ分類します。
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 pt-3 border-t border-slate-100 text-[11px] font-semibold text-teal-800">
+            <span class="px-2.5 py-1 rounded-md bg-teal-50">インフラ・公共事業整備</span>
+            <span class="px-2.5 py-1 rounded-md bg-teal-50">制度・条例・補助設計</span>
+            <span class="px-2.5 py-1 rounded-md bg-teal-50">予算配分・重点投資</span>
+            <span class="px-2.5 py-1 rounded-md bg-teal-50">行政サービス・窓口/DX改善</span>
+            <span class="px-2.5 py-1 rounded-md bg-teal-50">施設・交通の運用改善</span>
+          </div>
+        </article>
+
+        <!-- 機能3 -->
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 font-extrabold text-sm flex items-center justify-center mb-4">
+              F3
+            </div>
+            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mb-2">
+              優先度スコアリング・ML分類・TF-IDF/KMeansクラスタリング
+            </h3>
+            <p class="text-sm text-slate-600 leading-relaxed mb-4">
+              感情スコアの絶対値・強度（magnitude）と、いいね数・リプライ数などの共感指標、施策課題該当性を組み合わせて0〜100点の優先度スコアを算出。さらに正解ラベル（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Label.txt</code>）を用いたロジスティック回帰分類器や、KMeansクラスタリング・テーマ別件数集計を提供します。
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 pt-3 border-t border-slate-100 text-[11px] font-semibold text-slate-600">
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">優先度 0〜100pt</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">TfidfVectorizer + KMeans</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">LogisticRegression評価</span>
+          </div>
+        </article>
+
+        <!-- 機能4 -->
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 font-extrabold text-sm flex items-center justify-center mb-4">
+              F4
+            </div>
+            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mb-2">
+              感情帯域ゲージ・CSV反応バッジ・AND検索＆セキュリティ防御
+            </h3>
+            <p class="text-sm text-slate-600 leading-relaxed mb-4">
+              ダッシュボード（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.html</code>）では -1.00〜+1.00 のスライダーとプリセット（ネガティブ、建設的不満ゾーン -0.50〜-0.30、中立、ポジティブ）で即座に絞り込み可能。バックエンド（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.py</code>）ではAND条件固定検索、類似投稿の重複除外、WAF/IDS/IPSやレート制限などの防御層を備えます。
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 pt-3 border-t border-slate-100 text-[11px] font-semibold text-slate-600">
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">AND検索・Enter確認</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">類似度0.75重複除外</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100">WAF / IDS / IPS</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 5. 開発環境・技術構成・APIコスト目安 -->
+    <section id="environment" class="py-16 sm:py-20 bg-white border-y border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-12">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-blue-700 mb-2">04 / Development Environment &amp; Stack</div>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+            開発環境・使用ライブラリ・APIコスト設計
+          </h2>
+          <p class="text-slate-600 mt-3 text-sm sm:text-base leading-relaxed">
+            収集（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">x.py</code>）、精製・分析（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">ai.py</code>）、API・セキュリティ（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.py</code>）、可視化UI（<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.html</code>）で構成されています。
+          </p>
+        </div>
+
+        <!-- 技術スタック4カード -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-12">
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5">
+            <div class="text-xs font-extrabold text-blue-700 mb-1">API &amp; SECURITY</div>
+            <h3 class="font-extrabold text-slate-900 text-base mb-3">Python / FastAPI</h3>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700">
+              <li>• FastAPI / Uvicorn / Pydantic</li>
+              <li>• WAF検査（XSS / SQLi / Traversal / UA）</li>
+              <li>• レート制限・IDS異常検知・IPS一時ブロック</li>
+              <li>• Supabase Auth Bearer検証・Resendメール</li>
+            </ul>
+          </div>
+
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5">
+            <div class="text-xs font-extrabold text-teal-700 mb-1">COLLECTION (x.py)</div>
+            <h3 class="font-extrabold text-slate-900 text-base mb-3">X API &amp; CSVマスタ</h3>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700">
+              <li>• X Search API v2（<code class="text-xs">/2/tweets/search/all</code>）</li>
+              <li>• pandas / requests / python-dotenv</li>
+              <li>• 7種のCSV辞書（地域・駅・感情・生活・除外）</li>
+              <li>• スライド構想：Threads / Facebook / ◯×クイズ</li>
+            </ul>
+          </div>
+
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5">
+            <div class="text-xs font-extrabold text-indigo-700 mb-1">AI &amp; ML (ai.py)</div>
+            <h3 class="font-extrabold text-slate-900 text-base mb-3">NLP・Gemini・ML</h3>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700">
+              <li>• Google Cloud Natural Language API</li>
+              <li>• Google GenAI SDK（構造化JSON出力）</li>
+              <li>• scikit-learn（TF-IDF / KMeans / LogReg）</li>
+              <li>• NumPyによる優先度ベクトル演算</li>
+            </ul>
+          </div>
+
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5">
+            <div class="text-xs font-extrabold text-amber-700 mb-1">DB &amp; FRONTEND</div>
+            <h3 class="font-extrabold text-slate-900 text-base mb-3">Supabase &amp; Web UI</h3>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700">
+              <li>• Supabase（<code class="text-xs">sns_posts</code>, <code class="text-xs">ai_analysis_results</code>, <code class="text-xs">issue_catalog</code>, <code class="text-xs">chat_histories</code>）</li>
+              <li>• HTML5 / CSS3 / Vanilla JS（<code class="text-xs">main.html</code>）</li>
+              <li>• 感情帯域ゲージ＆CSV語句ハイライト</li>
+              <li>• AND/OR表示切替＆Enter2回確定検索</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- プレゼン資料に記載のAPIコスト目安 -->
+        <div class="rounded-2xl bg-slate-900 text-white p-6 sm:p-7">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+            <div>
+              <span class="text-xs font-bold text-sky-300 uppercase tracking-wider">Cost &amp; Quota Reference</span>
+              <h3 class="text-lg sm:text-xl font-extrabold mt-0.5">発表資料に基づくAPIコスト・利用枠の目安</h3>
+            </div>
+            <span class="text-xs text-slate-400">※ 発表資料（神戸市発表資料-2.pdf）の試算値に基づく参考情報</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
+            <div class="rounded-xl bg-white/5 border border-white/10 p-4">
+              <div class="font-bold text-sky-300 mb-1">X API 取得目安</div>
+              <p class="text-slate-200 leading-relaxed">
+                $5.00（約805円 @1ドル=160円、海外事務手数料3.85%約31円込で約836円）で1投稿$0.005換算にて
+                <strong class="text-white">合計1,000件</strong>（100件×10回分、1回100件あたり約80.5円）を取得可能。
+              </p>
+            </div>
+
+            <div class="rounded-xl bg-white/5 border border-white/10 p-4">
+              <div class="font-bold text-teal-300 mb-1">Gemini API（Google AI Studio）</div>
+              <p class="text-slate-200 leading-relaxed">
+                日本円（800円）確定の円建て決済のため海外事務手数料（3.85%）はかからず、チャージ残高から順次消化（オートチャージOFF設定）。
+              </p>
+            </div>
+
+            <div class="rounded-xl bg-white/5 border border-white/10 p-4">
+              <div class="font-bold text-amber-300 mb-1">Cloud Natural Language API</div>
+              <p class="text-slate-200 leading-relaxed">
+                1,000文字単位で<strong class="text-white">月5,000ユニットまで無料</strong>（$1.00≒約161円）。1投稿100文字前後なら約50万文字相当まで無料枠内で運用可能。
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. インタラクティブ体験シミュレーター（感情ゲージ＆ノイズ/組織判定プレビュー） -->
+    <section id="demo-simulator" class="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-teal-700 mb-2">05 / Interactive Preview</div>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          感情スコア帯域ゲージ＆ノイズ除外ロジック体験
+        </h2>
+        <p class="text-slate-600 mt-3 text-sm sm:text-base leading-relaxed">
+          <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.html</code> の感情スコアゲージ（-1.00〜+1.00）と、
+          <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">ai.py</code> / <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">main.py</code> のフィルタリング挙動をサンプル投稿で試せます。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        <!-- 左：感情ゲージ＆プリセット操作 -->
+        <div class="lg:col-span-5 rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
+          <div class="flex items-center justify-between">
+            <h3 class="font-extrabold text-slate-900 text-base">感情スコア範囲フィルタ</h3>
+            <button
+              type="button"
+              onclick="resetSimulatorGauge()"
+              class="text-xs font-bold px-3 py-1.5 rounded-full border border-slate-300 bg-slate-50 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-700 transition-colors"
+            >
+              全範囲 (-1.00〜+1.00)
+            </button>
+          </div>
+
+          <!-- プリセットボタン -->
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onclick="setGaugePreset(-1.0, -0.15)"
+              class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 transition-colors text-left"
+            >
+              ネガティブ帯 (-1.00〜-0.15)
+            </button>
+            <button
+              type="button"
+              onclick="setGaugePreset(-0.5, -0.3)"
+              class="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-xs font-bold hover:bg-amber-100 transition-colors text-left"
+            >
+              建設的不満ゾーン (-0.50〜-0.30)
+            </button>
+            <button
+              type="button"
+              onclick="setGaugePreset(-0.15, 0.15)"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors text-left"
+            >
+              中立帯 (-0.15〜+0.15)
+            </button>
+            <button
+              type="button"
+              onclick="setGaugePreset(0.15, 1.0)"
+              class="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100 transition-colors text-left"
+            >
+              ポジティブ帯 (+0.15〜+1.00)
+            </button>
+          </div>
+
+          <!-- 帯域ビジュアルバー -->
+          <div>
+            <div class="relative h-5 rounded-full sentiment-track border border-slate-300 overflow-visible">
+              <div
+                class="constructive-zone-highlight absolute top-0 bottom-0"
+                style="left: 25%; width: 10%;"
+                title="建設的不満ゾーン目安 (-0.50 〜 -0.30)"
+              ></div>
+              <div
+                id="simActiveBand"
+                class="absolute -top-0.5 -bottom-0.5 rounded-full border-2 border-slate-900 bg-blue-600/35 transition-all duration-150"
+                style="left: 0%; width: 100%;"
+              ></div>
+            </div>
+            <div class="flex justify-between text-[11px] font-bold text-slate-500 mt-1.5">
+              <span>-1.00</span>
+              <span>-0.50</span>
+              <span>-0.30</span>
+              <span>0.00</span>
+              <span>+1.00</span>
+            </div>
+          </div>
+
+          <!-- 下限・上限スライダー -->
+          <div class="space-y-4 pt-1">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex justify-between text-xs font-bold mb-1.5">
+                <span class="text-slate-700">感情スコア 下限</span>
+                <span id="simMinLabel" class="text-blue-700">-1.00</span>
+              </div>
+              <input
+                id="simMinSlider"
+                type="range"
+                min="-1"
+                max="1"
+                step="0.01"
+                value="-1"
+                oninput="onSimSliderInput()"
+                class="w-full accent-blue-700 cursor-pointer"
+              />
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex justify-between text-xs font-bold mb-1.5">
+                <span class="text-slate-700">感情スコア 上限</span>
+                <span id="simMaxLabel" class="text-blue-700">1.00</span>
+              </div>
+              <input
+                id="simMaxSlider"
+                type="range"
+                min="-1"
+                max="1"
+                step="0.01"
+                value="1"
+                oninput="onSimSliderInput()"
+                class="w-full accent-blue-700 cursor-pointer"
+              />
+            </div>
+          </div>
+
+          <!-- ノイズ除外トグル -->
+          <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 cursor-pointer">
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-slate-900">ノイズ・URL・外部話題を自動除外</div>
+              <div class="text-[11px] text-slate-600">スパム、ニュース速報、URL、単なる感想/日記を除外</div>
+            </div>
+            <input
+              id="simExcludeNoiseToggle"
+              type="checkbox"
+              checked
+              onchange="renderSimulatorSamples()"
+              class="w-4 h-4 accent-blue-700 rounded cursor-pointer"
+            />
+          </label>
+        </div>
+
+        <!-- 右：サンプル投稿の判定・カタログ表示 -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="flex items-center justify-between px-1">
+            <span id="simCountSummary" class="text-xs sm:text-sm font-bold text-slate-700"></span>
+            <span class="text-[11px] text-slate-500">※ 仕組み理解用のサンプルデータ</span>
+          </div>
+          <div id="simSampleList" class="space-y-3.5">
+            <!-- JavaScriptで動的に描画 -->
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- フッター -->
+  <footer class="bg-slate-900 text-slate-300 py-10 border-t border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+      <div>
+        <div class="font-extrabold text-white text-sm">Unmute City — 神戸市SNS分析アシスタント</div>
+        <div class="text-slate-400 mt-1">
+          神戸電子専門学校 AIアプリケーションコース Team Echo（仲井 純, 小池 壌, 稲生 拓人, ミャッミン, 田畑 大地）／神戸市企画調整局調整課 共同案件
+        </div>
+      </div>
+      <div class="text-slate-400">
+        SNS初期シグナル抽出・課題カタログ基盤紹介ページ
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // パイプライン5段階の詳細データ
+    const PIPELINE_STEPS = [
+      {
+        step: "STEP 01",
+        title: "CSVマスタ読み込み ＆ 検索クエリ生成",
+        module: "x.py (KobeMultiCSVAnalyzer)",
+        summary:
+          "神戸市の行政区・町名・駅名、ポジティブ/ネガティブ語、生活課題語、若者 sentiment 語、除外ワードの各CSVを自動文字コード判定（utf-8-sig / utf-8 / cp932 / shift_jis）で読み込みます。",
+        points: [
+          "kobe.csv（区・町名）、kobe_stations.csv（駅名）、kobe_sentiment_keywords.csv、kobe_life_keywords.csv、kobe_youth_sentiment_keywords.csv、exclude_keywords.csv を統合管理。",
+          "指定タグやマスタ語句をもとに、リツイート除外（-is:retweet）と日本語指定（lang:ja）を組み合わせたX検索クエリを構築。",
+          "Webダッシュボード側でもカスタムタグの追加・削除やAND/OR表示切替（API側はAND条件固定）に対応。"
+        ],
+        ioExample: "入力: 辞書CSV群 + タグ [\"神戸\", \"三宮\", \"道路\", \"不満\"] → 出力: X検索クエリ & マスタ語句リスト"
+      },
+      {
+        step: "STEP 02",
+        title: "X Search API v2 収集 ＆ Supabase 保存",
+        module: "x.py + database.py + stop_flag.py",
+        summary:
+          "X API v2（/2/tweets/search/all）から投稿テキスト（長文 note_tweet 優先）・投稿日時・いいね数・リプライ数をページネーションで収集し、Supabaseへ保存します。",
+        points: [
+          "1回の収集上限を安全に制御（最大100件上限）し、HTTP 429 レート制限時は停止フラグを監視しながら待機。",
+          "収集途中でも /api/stop-x による停止フラグ（stop_flag.py）で安全に中断可能。",
+          "database.py の insert_sns_post を通じて sns_posts テーブルへ格納。"
+        ],
+        ioExample: "出力: sns_posts（platform, original_post_id, post_text, likes_count, replies_count, posted_at, collected_at）"
+      },
+      {
+        step: "STEP 03",
+        title: "ルールベース・スパム/ノイズ除外 ＆ Cloud NL 感情分析",
+        module: "ai.py (detect_spam_or_noise / _analyze_sentiment_with_nl)",
+        summary:
+          "分析コストとノイズを削減するため、URLのみ投稿・懸賞/副業/PR・ニュース見出し・野次・単なる感想や日記・バス運用ログを事前除外し、残った投稿文に Google Cloud Natural Language API で感情スコアを付与します。",
+        points: [
+          "sanitize_post_text_only で余分な装飾を整形した純粋な投稿文のみを判定対象に統一。",
+          "Cloud Natural Language API により感情スコア（-1.0〜+1.0）と感情の強度（magnitude）を取得。",
+          "除外・対象外となった投稿も ai_analysis_results に理由付きで記録し、再分析時の重複処理を防止。"
+        ],
+        ioExample: "出力: sentiment_score（例: -0.40）, magnitude, 事前ノイズ除外フラグ"
+      },
+      {
+        step: "STEP 04",
+        title: "Gemini 組織振り分け ＆ ML・共感スコアによる優先度算出",
+        module: "ai.py (IntegratedAnalysisEngine / KobeSignalMLClassifier)",
+        summary:
+          "Gemini（構造化JSON出力）で神戸市所管か・行政対応可能かを厳格判定し、2026年10月現在の神戸市27組織（局・室・区役所・委員会と部・課・事業所）および5つの施策レバーへ振り分けます。",
+        points: [
+          "兵庫県・国・民間企業・個人間トラブルは所管外として明確に分離。",
+          "施策レバー：インフラ・公共事業整備 / 制度・条例・補助設計 / 予算配分・重点投資 / 行政サービス・窓口/DX改善 / 施設・交通の運用改善。",
+          "感情の強さ・課題該当性・いいね数/リプライ数から0〜100点の優先度を算出し、TfidfVectorizer + KMeans / LogisticRegression でも分類・俯瞰。"
+        ],
+        ioExample: "出力: responsible_bureau（例: 建設局）, responsible_unit（例: 道路管理課）, priority_score（0〜100）"
+      },
+      {
+        step: "STEP 05",
+        title: "課題カタログ登録 ＆ ダッシュボード可視化・AND検索",
+        module: "main.py + main.html",
+        summary:
+          "精製されたシグナルを issue_catalog に登録して sns_posts と紐づけ、FastAPI（WAF/IDS/IPS・AND検索・類似重複除外）経由で main.html のゲージUIへ返します。",
+        points: [
+          "main.py の検索APIはAND条件固定でキーワード一致を判定し、類似度0.75以上の重複投稿を排除して代表シグナルを提示。",
+          "main.html では -1.00〜+1.00 のスライダーや建設的不満ゾーン（-0.50〜-0.30）プリセットで即座に絞り込み可能。",
+          "各投稿カードにCSVマスタ語句のヒットバッジを表示し、クリックで再検索できる操作性を実現。"
+        ],
+        ioExample: "出力: issue_catalog レコード ＆ main.html インタラクティブ一覧・ゲージ表示"
+      }
+    ];
+
+    function selectPipelineStep(index) {
+      const stepData = PIPELINE_STEPS[index] || PIPELINE_STEPS[0];
+      const tabs = document.querySelectorAll(".pipeline-tab");
+      tabs.forEach((btn, i) => {
+        const isSelected = i === index;
+        btn.className = isSelected
+          ? "pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-blue-700 text-white border-blue-700 shadow-sm"
+          : "pipeline-tab p-3.5 rounded-2xl border text-left transition-all bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300";
+        const subLabel = btn.querySelector("div:first-child");
+        if (subLabel) {
+          subLabel.className = isSelected
+            ? "text-[11px] font-bold text-sky-200"
+            : "text-[11px] font-bold text-slate-400";
+        }
+      });
+
+      const card = document.getElementById("pipelineDetailCard");
+      if (!card) return;
+
+      const pointsHtml = stepData.points
+        .map(
+          (pt) => `
+          <li class="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
+            <span class="w-1.5 h-1.5 rounded-full bg-blue-700 mt-2 shrink-0"></span>
+            <span>${pt}</span>
+          </li>
+        `
+        )
+        .join("");
+
+      card.innerHTML = `
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 pb-4 mb-5 border-b border-slate-200">
+          <div>
+            <div class="text-xs font-extrabold text-blue-700">${stepData.step} — ${stepData.module}</div>
+            <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">${stepData.title}</h3>
+          </div>
+        </div>
+        <p class="text-sm sm:text-base text-slate-700 leading-relaxed mb-5">${stepData.summary}</p>
+        <ul class="space-y-2.5 mb-6">${pointsHtml}</ul>
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200 text-xs font-mono text-slate-800 overflow-x-auto">
+          ${stepData.ioExample}
+        </div>
+      `;
+    }
+
+    // インタラクティブ体験用サンプル投稿（仕組み理解用）
+    const SIMULATOR_SAMPLES = [
+      {
+        id: "s1",
+        text: "三宮周辺の歩道で段差や自転車の放置が目立ち、ベビーカーだと通りにくい箇所がある。通行しやすくしてほしい。",
+        score: -0.42,
+        isNoise: false,
+        bureau: "建設局",
+        unit: "道路管理課 / 自転車課",
+        lever: "インフラ・公共事業整備",
+        csvHits: ["三宮", "歩道", "放置自転車", "危険箇所"],
+        priority: 82
+      },
+      {
+        id: "s2",
+        text: "神戸市のゴミの分別ルールが細かく、引っ越し直後はどの区分に出すか迷うことが多い。案内がもっと分かりやすいと助かる。",
+        score: -0.35,
+        isNoise: false,
+        bureau: "環境局",
+        unit: "資源循環課 / 業務課",
+        lever: "行政サービス・窓口/DX改善",
+        csvHits: ["神戸市", "ゴミ収集", "分別"],
+        priority: 76
+      },
+      {
+        id: "s3",
+        text: "区役所の窓口予約と手続き案内が整理されていて、待ち時間が短くスムーズに済んだ。",
+        score: 0.65,
+        isNoise: false,
+        bureau: "9区役所",
+        unit: "市民課 / 地域協働課",
+        lever: "行政サービス・窓口/DX改善",
+        csvHits: ["区役所", "窓口の待ち時間", "助かる"],
+        priority: 64
+      },
+      {
+        id: "s4",
+        text: "【速報】〇〇ニュースまとめ記事はこちら https://example.com/news #ニュース #拡散希望",
+        score: 0.0,
+        isNoise: true,
+        noiseReason: "ニュース見出し・URL・拡散タグのため事前除外",
+        bureau: null,
+        unit: null,
+        lever: null,
+        csvHits: [],
+        priority: 0
+      }
+    ];
+
+    let simMin = -1.0;
+    let simMax = 1.0;
+
+    function setGaugePreset(minVal, maxVal) {
+      simMin = minVal;
+      simMax = maxVal;
+      syncGaugeControls();
+      renderSimulatorSamples();
+    }
+
+    function resetSimulatorGauge() {
+      simMin = -1.0;
+      simMax = 1.0;
+      syncGaugeControls();
+      renderSimulatorSamples();
+    }
+
+    function onSimSliderInput() {
+      const minEl = document.getElementById("simMinSlider");
+      const maxEl = document.getElementById("simMaxSlider");
+      if (!minEl || !maxEl) return;
+      let a = parseFloat(minEl.value);
+      let b = parseFloat(maxEl.value);
+      if (a > b) {
+        const tmp = a;
+        a = b;
+        b = tmp;
+      }
+      simMin = Number(a.toFixed(2));
+      simMax = Number(b.toFixed(2));
+      syncGaugeControls();
+      renderSimulatorSamples();
+    }
+
+    function syncGaugeControls() {
+      const minEl = document.getElementById("simMinSlider");
+      const maxEl = document.getElementById("simMaxSlider");
+      const minLbl = document.getElementById("simMinLabel");
+      const maxLbl = document.getElementById("simMaxLabel");
+      const bandEl = document.getElementById("simActiveBand");
+
+      if (minEl) minEl.value = simMin.toFixed(2);
+      if (maxEl) maxEl.value = simMax.toFixed(2);
+      if (minLbl) minLbl.textContent = simMin.toFixed(2);
+      if (maxLbl) maxLbl.textContent = simMax.toFixed(2);
+
+      if (bandEl) {
+        const leftPct = ((simMin + 1.0) / 2.0) * 100;
+        const widthPct = Math.max(2, ((simMax - simMin) / 2.0) * 100);
+        bandEl.style.left = `${leftPct.toFixed(1)}%`;
+        bandEl.style.width = `${widthPct.toFixed(1)}%`;
+      }
+    }
+
+    function renderSimulatorSamples() {
+      const toggleEl = document.getElementById("simExcludeNoiseToggle");
+      const excludeNoise = toggleEl ? Boolean(toggleEl.checked) : true;
+      const listEl = document.getElementById("simSampleList");
+      const summaryEl = document.getElementById("simCountSummary");
+      if (!listEl || !summaryEl) return;
+
+      const visible = SIMULATOR_SAMPLES.filter((item) => {
+        if (excludeNoise && item.isNoise) return false;
+        return item.score >= simMin && item.score <= simMax;
+      });
+
+      summaryEl.textContent = `表示中: ${visible.length} / ${SIMULATOR_SAMPLES.length} 件（選択帯域: ${simMin.toFixed(2)} 〜 ${simMax.toFixed(2)}）`;
+
+      if (visible.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl bg-white border border-slate-200 p-6 text-sm text-slate-600 text-center">
+            現在の感情スコア帯域・除外条件に一致するサンプル投稿はありません。スライダーまたはプリセットを調整してください。
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = visible
+        .map((item) => {
+          const isConstructiveZone = item.score >= -0.5 && item.score <= -0.3;
+          const badgeHtml = item.isNoise
+            ? `<span class="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">ノイズ除外対象</span>`
+            : isConstructiveZone
+            ? `<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">建設的不満ゾーン (-0.50〜-0.30)</span>`
+            : item.score > 0.15
+            ? `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">ポジティブ</span>`
+            : `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">スコア ${item.score.toFixed(2)}</span>`;
+
+          const metaHtml = item.isNoise
+            ? `<div class="text-xs text-slate-500 mt-2">除外理由: ${item.noiseReason}</div>`
+            : `
+              <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-blue-800 bg-blue-50 px-2.5 py-1 rounded-lg">${item.bureau}（${item.unit}）</span>
+                  <span class="font-semibold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg">施策レバー: ${item.lever}</span>
+                </div>
+                <span class="font-bold text-slate-700">優先度: ${item.priority}pt</span>
+              </div>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                ${item.csvHits.map((h) => `<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">CSV: ${h}</span>`).join("")}
+              </div>
+            `;
+
+          return `
+            <div class="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                ${badgeHtml}
+                <span class="text-xs font-mono font-bold text-slate-500">score: ${item.score.toFixed(2)}</span>
+              </div>
+              <p class="text-sm text-slate-900 leading-relaxed">${item.text}</p>
+              ${metaHtml}
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    // 初期描画
+    selectPipelineStep(0);
+    syncGaugeControls();
+    renderSimulatorSamples();
+  </script>
+</body>
+</html>
