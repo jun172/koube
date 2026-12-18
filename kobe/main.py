@@ -206,7 +206,7 @@ EXPOSE_ERROR_DETAILS = (
 
 APP_BASE_URL = os.environ.get(
     "APP_BASE_URL",
-    "https://koube-1050411145195.asia-northeast2.run.app",
+    "https://kobe-city.bid",
 ).rstrip("/")
 
 
@@ -1378,7 +1378,10 @@ def forgot_password(data: PasswordResetRequestSchema):
                     </div>
                 """,
             }
-            resend.Emails.send(params)  # type: ignore
+            send_res = resend.Emails.send(params)  # type: ignore
+            print(f"[RESEND] send_res={send_res}")
+        else:
+            print(f"[FORGOT_PASSWORD] reset_link is empty for {data.email}: {link_response}")
 
         return {"message": "パスワード再設定メールを送信しました"}
 
@@ -1671,6 +1674,11 @@ def get_ai_analyses_with_posts(
 
 
 # --- 個別HTMLファイル配信設定 ---
+@app.get("/auth/callback", include_in_schema=False)
+def serve_auth_callback():
+    return serve_static_html("login.html")
+
+
 @app.get("/login.html", include_in_schema=False)
 def serve_login():
     return serve_static_html("login.html")
@@ -1703,6 +1711,8 @@ def serve_reset2():
 
 @app.get("/signup.html", include_in_schema=False)
 def serve_signup():
+    if not ENABLE_SIGNUP_PAGE:
+        raise HTTPException(status_code=404, detail="Requested page not found.")
     return serve_static_html("signup.html")
 
 
@@ -1915,7 +1925,7 @@ def get_posts(
 def run_ai_analysis(
     limit: Optional[int] = None,
     batch_size: int = 50,
-    force_reanalyze: bool = True,
+    force_reanalyze: bool = False,
 ):
     engine = IntegratedAnalysisEngine()
     engine.analyze_and_classify_posts(

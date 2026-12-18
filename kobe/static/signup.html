@@ -227,7 +227,7 @@
     <div class="auth-header">
       <div class="auth-badge">新規アカウント作成</div>
       <h1 class="auth-title">アカウント登録</h1>
-      <p class="auth-subtitle">メールアドレスとパスワードを入力して登録してください。</p>
+      <p class="auth-subtitle">メールアドレスとパスワードを入力してください。確認メールを送信します。</p>
     </div>
 
     <div id="alertBox" class="alert" role="alert" aria-live="polite"></div>
@@ -290,7 +290,7 @@
 
     <div class="auth-footer">
       <div>
-        すでにメール確認がお済みですか？
+        メール確認が完了した方は
         <a href="/login.html">ログイン画面へ</a>
       </div>
       <div>
@@ -386,12 +386,15 @@
             return;
           }
 
-          showAlert("success", "仮登録が完了しました。案内画面へ移動します...");
+          showAlert(
+            "success",
+            "確認メールを送信しました。メール内のリンクをクリック後、ログイン画面へ進んでください。"
+          );
           form.reset();
 
           setTimeout(() => {
-            window.location.href = "/delete.html";
-          }, 800);
+            window.location.href = "/login.html";
+          }, 2500);
         } catch (_err) {
           showAlert("error", "通信エラーが発生しました。時間をおいて再度お試しください。");
         } finally {
